@@ -29,7 +29,7 @@ These logs combine multiple application operations. They do not identify passwor
 
 ## Launch blockers requiring a representative load test
 
-1. The application applies a shared limit of 300 requests per IP per 600 seconds. Teachers behind the same school Wi-Fi share this bucket. The per-account login limit is separately 15 attempts per 600 seconds. The startup change reduces this traffic but does not raise or disable these limits.
+1. The original application applied a shared limit of 300 requests per IP per 600 seconds to all traffic. Verified school users now have separate 300-request budgets keyed by their verified Auth identity. Anonymous, invalid-token and public login requests retain the IP limit; the per-account login limit remains 15 attempts per 600 seconds. A policy simulation covers 1,000 identities in groups of up to 300. This is not a full Auth-provider load test; a shared-network credential-login burst still needs testing against provider limits.
 2. `s4_open_session` locks and rewrites the school JSON row for every login. Concurrent logins to the same school serialize on this row. The largest current school row serializes to approximately 530 KB. A normalized session design needs lifecycle/revocation tests before replacement.
 3. The server obtains each account's auth email, calls the Auth token endpoint, then opens an application session. Provider token/IP limits need to be inspected in the actual project configuration. Provider defaults documented at https://supabase.com/docs/guides/auth/rate-limits are not proof of this project's configured values.
 4. Free-plan compute and Auth capacity have not been validated for this workload. A paid plan also requires measurement; changing plan alone is not a capacity certificate.
@@ -40,4 +40,4 @@ Use an isolated environment with 1,000 synthetic accounts and realistic school d
 
 Record Auth throttling, database row-lock waits, CPU/memory, connection use, response sizes and end-to-end latency. Repeat after any session-storage or rate-policy change. Do not claim readiness until the full-flow test passes.
 
-The load-test script rejects the production project and requires test school codes; it has not been executed against a staging environment. No plan purchase, account reset, school data change or security-limit change was made for this assessment.
+The load-test script rejects the production project and requires test school codes; it has not been executed against a staging environment. No plan purchase, account reset, role grant or school data change was made. The verified-member budget changes the scope of authenticated request counting while preserving the 300-request limit; public/IP and per-account login limits remain enforced.
