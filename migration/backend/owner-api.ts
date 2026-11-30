@@ -1,7 +1,7 @@
 import {directAccountPassword} from './account-password.ts';
 import {demoAccountTarget,assignDemoPPS} from './demo-accounts.ts';
 import {schoolDeletion} from './owner-delete.ts';
-import {ApiError,fail,hash,secret,now,password,code,audit,schoolCommand,type Row} from './domain.ts';
+import {ApiError,fail,hash,secret,now,password,code,audit,type Row} from './domain.ts';
 
 // Owner identity is a server-managed allowlist, never a school role or a
 // client-editable Auth claim. Every request needs both a verified Auth user
@@ -82,13 +82,12 @@ export function ownerApi(db:any,signIn:(uid:string,pw:string)=>Promise<Row>,auth
   await limit('owner-write:'+o.id,30,600);
   if(v.action==='delete-school')return deletions.remove(o,b);
   if(v.action==='retry-school-cleanup')return deletions.retry(o,b);
-  if(!['school-code','school-status','reset-admin'].includes(v.action))fail('Tindakan tidak sah.');
+  if(!['school-code','school-status'].includes(v.action))fail('Tindakan tidak sah.');
   const {data:row,error}=await db.from('s4_schools').select('*').eq('id',v.schoolId).maybeSingle();if(error)fail('Sekolah belum dapat dibaca.',503);if(!row)fail('Sekolah tidak ditemui.',404);
   if(v.revision!==row.revision)fail('Rekod sekolah telah berubah. Muat semula dan cuba lagi.',409);if(v.confirmation!==row.code)fail('Taip kod sekolah semasa untuk mengesahkan.');
   const m={id:o.id,role:'admin',active:1};let enabled=row.enabled,result:Row={ok:true};
   if(v.action==='school-code'){const next=code(v.code);if(next==='SUPERADMIN')fail('Kod ini dikhaskan untuk pemilik sistem.');audit(row.data,m,'owner_school_code',row.id,{code:row.code},{code:next});row.data.school.code=next;}
   if(v.action==='school-status'){if(typeof v.enabled!=='boolean')fail('Status tidak sah.');enabled=v.enabled;row.data.sessions=[];row.data.invitations=[];audit(row.data,m,'owner_school_status',row.id,{enabled:row.enabled},{enabled});}
-  if(v.action==='reset-admin'){if(!row.enabled)fail('Aktifkan sekolah dahulu.');const target=row.data.members.find((x:Row)=>x.id===v.memberId&&x.role==='admin'&&x.active===1);if(!target)fail('Admin aktif tidak ditemui.',404);result=await schoolCommand(row.data,m,{action:'reset-account',memberId:target.id});audit(row.data,m,'owner_admin_recovery',target.id,null,{username:target.username});}
   const saved=await db.from('s4_schools').update({data:row.data,code:row.data.school.code,enabled,revision:row.revision+1,updated_at:now()}).eq('id',row.id).eq('revision',row.revision).select('id');if(saved.error?.code==='23505')fail('Kod sekolah telah digunakan.',409);if(saved.error)fail('Perubahan belum dapat disimpan.',503);if(!saved.data?.length)fail('Rekod sekolah telah berubah. Muat semula dan cuba lagi.',409);return result;
  }
  return {login,sessionRoute,route,requireOwner};

@@ -26,13 +26,13 @@ function isReadOnlySchoolRequest(b:Row){return b.path==='/api/data'&&(b.method==
 async function requireUser(req:Request,b:Row){const readOnly=isReadOnlySchoolRequest(b);const token=req.headers.get('authorization')?.replace(/^Bearer /i,'');if(!token)fail('Sila log masuk dahulu.',401);const {data,error}=await db.auth.getUser(token);if(error||!data.user)fail('Sesi telah tamat. Log masuk semula.',401);if(typeof b.schoolId!=='string'||typeof b.sid!=='string'||!/^[a-f0-9]{64}$/.test(b.sid))fail('Sesi tidak sah.',401);const row=await load(b.schoolId,false,readOnly);if(!row)fail('Akaun tidak ditemui.',401);const m=actor(row.data,data.user.id,await hash(b.sid));if(b.expected&&m.id!==b.expected)fail('Akaun pada pelayar telah berubah. Log masuk semula.',409);if(initializePdpc(row.data)&&!readOnly){await commit(row);row.revision++;}return {row,m,uid:data.user.id,token};}
 const owners=ownerApi(db,signIn,auth,limit);
 const ppd=ppdApi(db,signIn,auth,limit);
-async function sessionRoute(req:Request,b:Row){const v=b.body||{},action=v.action;
+async function sessionRoute(req:Request,b:Row){const v=b.body||{},action=v.action;if(action==='activate')fail('Pengaktifan akaun telah dihentikan. Minta Admin menetapkan kata laluan, kemudian terus log masuk.',410);
  if(b.schoolId==='PPD'&&(b.method==='GET'||['logout','password'].includes(action)))return ppd.sessionRoute(req,b);
  if(action==='login'&&String(v.schoolCode).trim().toUpperCase()==='PPD')return ppd.login(v.username,v.password);
- if(['register-school','activate'].includes(action)&&String(v.schoolCode).trim().toUpperCase()==='PPD')fail('Kod ini dikhaskan untuk pemantauan PPD.',403);
+ if(['register-school'].includes(action)&&String(v.schoolCode).trim().toUpperCase()==='PPD')fail('Kod ini dikhaskan untuk pemantauan PPD.',403);
  if(b.schoolId==='SUPERADMIN'&&(b.method==='GET'||['logout','password'].includes(action)))return owners.sessionRoute(req,b);
  if(action==='login'&&String(v.schoolCode).trim().toUpperCase()==='SUPERADMIN'){if(String(v.username).trim().toUpperCase()!=='SUPERADMIN')fail('Kod sekolah, ID atau kata laluan tidak betul.',401);return owners.login(v.password);}
- if(['register-school','activate'].includes(action)&&String(v.schoolCode).trim().toUpperCase()==='SUPERADMIN')fail('Kod ini dikhaskan untuk pemilik sistem.',403);
+ if(['register-school'].includes(action)&&String(v.schoolCode).trim().toUpperCase()==='SUPERADMIN')fail('Kod ini dikhaskan untuk pemilik sistem.',403);
  if(b.method==='GET'){
   if(!b.schoolId||!b.sid)return {session:null,configured:true};
   try{const {row,m}=await requireUser(req,b);return {session:session(row.data,m),configured:true};}catch(e){if(!(e instanceof ApiError)||e.status!==401||!b.refreshToken)throw e;}
@@ -42,7 +42,7 @@ async function sessionRoute(req:Request,b:Row){const v=b.body||{},action=v.actio
  if(action==='password'){
   const {row,m,uid}=await requireUser(req,b);await limit('password:'+m.id,10,600);await signIn(uid,password(v.oldPassword));const pw=password(v.password),{error}=await db.auth.admin.updateUserById(uid,{password:pw});if(error)fail('Kata laluan belum dapat ditukar.',503);row.data.sessions=row.data.sessions.filter((s:Row)=>s.memberId!==m.id);audit(row.data,m,'password_changed',m.id,null,null);return newSession(row,m,await signIn(uid,pw));
  }
- if(!['login','register-school','activate'].includes(action))fail('Tindakan tidak sah.');
+ if(!['login','register-school'].includes(action))fail('Tindakan tidak sah.');
  const c=code(v.schoolCode),u=username(v.username),pw=password(v.password);await limit('login:'+c+':'+u,15,600);
  if(action==='login'){
   const context=await db.rpc('s4_login_context',{p_code:c,p_username:u});if(context.error)fail('Pengesahan akaun belum tersedia.',503);
@@ -60,33 +60,7 @@ async function sessionRoute(req:Request,b:Row){const v=b.body||{},action=v.actio
   const created=await db.auth.admin.createUser({email:crypto.randomUUID()+'@standard4.invalid',password:pw,email_confirm:true});if(created.error||!created.data.user){await db.from('s4_schools').delete().eq('id',id).eq('revision',1);fail('Akaun belum dapat disediakan.',503);}
   const uid=created.data.user.id as string;m.authUserId=uid;const row={id,revision:1,data:d};audit(d,m,'school_registered',id,null,{code:c,name:d.school.name});return newSession(row,m,await signIn(uid,pw));
  }
- // Claim an invitation with CAS before changing Auth. A crashed claim expires
- // after two minutes; retries cannot consume a different member's invitation.
- const row=await load(c,true),d=row?.data as SchoolDoc,m=d?.members.find(m=>m.username===u&&m.active===1);if(!m||typeof v.invitation!=='string'||!/^[a-f0-9]{64}$/.test(v.invitation))fail('Kod pengaktifan tidak sah.',403);
- const h=await hash(v.invitation),i=d.invitations.find(i=>i.hash===h&&i.memberId===m.id&&i.expiresAt>now()&&!i.consumedAt);if(!i||i.claimUntil&&i.claimUntil>now())fail('Kod pengaktifan tidak sah, sedang digunakan atau telah tamat.',403);
- const claim=secret();i.claimId=claim;i.claimUntil=new Date(Date.now()+120000).toISOString();await commit(row!);
- try{
-  let uid=m.authUserId;
-  if(uid){const result=await db.auth.admin.updateUserById(uid,{password:pw});if(result.error)fail('Akaun belum dapat diaktifkan.',503);}else{
-   // Stable email allows a crashed first activation to recover its orphan Auth
-   // user without exposing or accepting an arbitrary Auth user ID.
-   const alias=await hash('standard4-invitation:'+m.id)+'@standard4.invalid',created=await db.auth.admin.createUser({email:alias,password:pw,email_confirm:true});
-   if(created.error){
-    // Recover only this member's deterministic alias if a prior invocation
-    // created Auth successfully but failed before committing its member link.
-    let found:string|null=null;
-    for(let page=1;page<=100;page++){const listed=await db.auth.admin.listUsers({page,perPage:1000});if(listed.error)fail('Akaun belum dapat disahkan.',503);const match=listed.data.users.find((user:Row)=>user.email===alias);if(match){found=match.id;break;}if(listed.data.users.length<1000)break;}
-    if(!found)fail('Pengaktifan belum dapat disiapkan. Cuba semula kemudian.',503);
-    const updated=await db.auth.admin.updateUserById(found,{password:pw});if(updated.error)fail('Kata laluan belum dapat disediakan.',503);uid=found;
-   }else uid=created.data.user!.id;
-  }
-  for(let attempt=0;attempt<5;attempt++){
-   const fresh=await load(c,true);if(!fresh)fail('Sekolah tidak ditemui.',404);const member=fresh.data.members.find((x:Row)=>x.id===m.id&&x.active===1),inv=fresh.data.invitations.find((x:Row)=>x.hash===h&&x.claimId===claim&&!x.consumedAt);if(!member||!inv)fail('Kod pengaktifan telah dibatalkan.',403);
-   member.authUserId=uid;fresh.data.invitations=fresh.data.invitations.filter((x:Row)=>x.memberId!==m.id);fresh.data.sessions=fresh.data.sessions.filter((x:Row)=>x.memberId!==m.id);audit(fresh.data,member,'account_activated',m.id,null,null);
-   try{return await newSession(fresh,member,await signIn(uid,pw));}catch(e){if(!(e instanceof Retry)||attempt===4)throw e;}
-  }
- }catch(e){for(let attempt=0;attempt<3;attempt++){const fresh=await load(c,true),inv=fresh?.data.invitations.find((x:Row)=>x.hash===h&&x.claimId===claim);if(!inv)break;delete inv.claimId;delete inv.claimUntil;try{await commit(fresh!);break;}catch(x){if(!(x instanceof Retry))break;}}throw e;}
- fail('Akaun belum dapat disediakan.',503);
+ fail('Tindakan tidak sah.');
 }
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin'),headers:Record<string,string>={'Content-Type':'application/json;charset=utf-8','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
@@ -104,6 +78,7 @@ Deno.serve(async(req:Request)=>{
    if(b!.path==='/api/ppd')return reply(await ppd.route(req,b!));
    if(b!.path==='/api/owner')return reply(await owners.route(req,b!));
    const {row,m}=await requireUser(req,b!);
+   if(b!.path==='/api/school'&&['invite','reset-account'].includes(b!.body?.action))fail('Gunakan Tetapkan kata laluan. Kod pengaktifan tidak lagi digunakan.',410);
    if(b!.path==='/api/school'&&b!.body?.action==='set-account-password'){if(b!.method!=='POST')fail('Gunakan POST.',405);await limit('account-password:'+m.id,90,600);return reply(await directAccountPassword(db,row.id,m,b!.body));}
    if(b!.path==='/api/data'&&b!.body?.action==='transfer-export'){const {exportMoeisPack}=await import('./moeis-export.ts');return reply(exportMoeisPack(row.data,m,b!.body));}
    if(b!.path==='/api/data'&&b!.body?.action==='transfer-load')return reply(transferView(row.data,m,b!.body.year));
