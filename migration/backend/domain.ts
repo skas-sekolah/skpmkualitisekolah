@@ -17,7 +17,7 @@ export function username(s:unknown){const u=text(s,3,32).toLowerCase();if(!/^[a-
 export function password(s:unknown){if(typeof s!=='string'||s.length<10||s.length>128)fail('Kata laluan mestilah 10–128 aksara.');return s as string;}
 export const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
 export async function hash(s:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');}
-export function actor(d:SchoolDoc,uid:string,sidHash:string){const m=d.members.find(m=>m.authUserId===uid&&m.active===1),s=d.sessions.find(s=>s.hash===sidHash&&s.expiresAt>now());if(!m||s?.memberId!==m.id)fail('Sesi telah tamat atau akses telah dinyahaktifkan. Log masuk semula.',401);return m;}
+export function actor(d:SchoolDoc,uid:string,sidHash:string){const m=d.members.find(m=>m.authUserId===uid&&m.active===1),s=d.sessions.find(s=>s.hash===sidHash&&s.expiresAt>now());if(!m||m.passwordSetup?.until>now()||s?.memberId!==m.id)fail('Sesi telah tamat atau akses telah dinyahaktifkan. Log masuk semula.',401);return m;}
 export function session(d:SchoolDoc,m:Row){return {memberId:m.id,schoolId:d.school.id,schoolCode:d.school.code,schoolName:d.school.name,username:m.username,displayName:m.displayName,isAdmin:m.role==='admin',isSchoolLeader:schoolLeader(own(d,m)?.position),isPGB:isPGB(d,m),teacherId:m.teacherId,staffId:m.staffId??null,legacyOwner:false};}
 export const admin=(m:Row)=>{if(m.role!=='admin')fail('Tindakan ini hanya untuk Admin.',403);};
 export const own=(d:SchoolDoc,m:Row)=>d.teachers.find(t=>t.id===m.teacherId);
