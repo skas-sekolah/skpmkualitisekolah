@@ -7,7 +7,17 @@ import {readVault,writeVault,decryptSnapshot,encryptSnapshot,deriveVaultKey,vaul
 export const canAccessStandard4=(session:AppSession)=>!!(session.isAdmin||session.isSuperAdmin||session.isSchoolLeader||session.isPGB);
 const visibleStandard4=(data:AppData,session:AppSession):AppData=>canAccessStandard4(session)?structuredClone(data):{...structuredClone(data),teachers:[],assessments:[],pdpc:undefined,rosterInfo:null};
 export class RequestError extends Error{constructor(message:string,public status:number,public data:Record<string,unknown>={}){super(message);}}
-export async function requestJSON<T>(path:string,body?:unknown,expected?:string,retry=true):Promise<T>{let r:Response;try{r=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(expected?{'X-S4-Member':expected}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(path==='/api/resources'&&['script-upload','script-test'].includes((body as Record<string,unknown>)?.action as string)?150000:25000)});}catch{throw new RequestError('Sambungan tidak tersedia. Draf belum dihantar ke pelayan.',0);}
+export async function requestJSON<T>(path:string,body?:unknown,expected?:string,retry=true):Promise<T>{
+ // AbortSignal.timeout is absent in some otherwise supported mobile browsers.
+ // Use AbortController directly so the request still reaches the login server.
+ const controller=new AbortController(),timeoutMs=path==='/api/resources'&&['script-upload','script-test'].includes((body as Record<string,unknown>)?.action as string)?150000:25000;
+ const timer=setTimeout(()=>controller.abort(),timeoutMs);
+ let r:Response;
+ try{r=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(expected?{'X-S4-Member':expected}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal});}
+ catch{throw new RequestError(path==='/api/session'
+  ?controller.signal.aborted?'Sambungan ke pelayan login mengambil masa terlalu lama. Cuba semula.':'Sambungan ke pelayan login tidak tersedia. Semak internet atau cuba pelayar lain.'
+  :'Sambungan tidak tersedia. Draf belum dihantar ke pelayan.',0);}
+ finally{clearTimeout(timer);}
  if(r.status===401&&retry&&path!=='/api/session'){const session=await requestJSON<{session:AppSession|null}>('/api/session');if(session.session&&(!expected||session.session.memberId===expected))return requestJSON(path,body,expected,false);}
  const d=await r.json() as T&{error?:string};if(!r.ok)throw new RequestError(d.error||'Permintaan gagal.',r.status,d as Record<string,unknown>);return d;}
 export type EngineState={offline:boolean;enabled:boolean;pending:PendingDraft[];savedAt:string|null;syncing:boolean;message:string;storageError:boolean};
