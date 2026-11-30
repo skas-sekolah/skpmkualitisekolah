@@ -83,6 +83,7 @@ jobs:
       - name: Wait for Pages artifact
         env:
           SKAS_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+          GH_READ_TOKEN: ${{ github.token }}
         run: |
           node --input-type=module <<'NODE'
           const endpoint = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}/artifacts`;
@@ -90,6 +91,7 @@ jobs:
           for (let attempt = 0; attempt < 24; attempt++) {
             const response = await fetch(endpoint, {headers: {
               Accept: 'application/vnd.github+json',
+              Authorization: `Bearer ${process.env.GH_READ_TOKEN}`,
               'Cache-Control': 'no-cache'
             }});
             if (!response.ok) throw new Error(`Artifact lookup failed: HTTP ${response.status}`);
