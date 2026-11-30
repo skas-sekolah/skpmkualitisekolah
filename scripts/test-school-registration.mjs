@@ -108,5 +108,8 @@ try{
  const imported=await request({...existing.context,method:'POST',body:importBody});assert.equal(imported.status,200);assert.equal(imported.data.saved,1);assert.equal(imported.data.assessments.find(a=>a.stage==='kendiri').total,'0.00');
  assert.equal((await request({...existing.context,method:'POST',body:importBody})).status,409);assert.equal((await request({...existing.context,expected:'foreign',method:'POST',body:{action:'transfer-load',year:2026}})).status,409);
  assert.ok(writes>0);
+ const noActivationBefore=writes;
+ const gone=await request({path:'/api/session',method:'POST',body:{action:'activate',schoolCode:'TRY001',username:'guru001',password:'Fixture-password',invitation:'a'.repeat(64)}});assert.equal(gone.status,410);assert.equal(writes,noActivationBefore);
+ for(const action of ['invite','reset-account'])assert.equal((await request({...existing.context,path:'/api/school',method:'POST',body:{action,username:'legacy-user'}})).status,410);
  console.log('PASS school registration and recovery: initial config, active-session/login recovery, assignment save, idempotency, CAS retry, school isolation, rejected/disabled access, existing settings/marks and legacy preservation.');
 }finally{globalThis.fetch=oldFetch;delete globalThis.Deno;delete globalThis.__schoolTestDB;}
