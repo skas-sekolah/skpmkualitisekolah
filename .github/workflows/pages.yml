@@ -27,6 +27,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: node scripts/test-strength.mjs
       - run: node scripts/test-strength-offline.mjs
+      - run: node scripts/test-account-password.mjs
       - run: node scripts/test-account-deletion.mjs
       - run: node scripts/test-management.mjs
       - run: node scripts/test-management-offline.mjs

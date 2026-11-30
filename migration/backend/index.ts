@@ -1,3 +1,4 @@
+import {directAccountPassword} from './account-password.ts';
 import {transferView,transferImport} from './transfer-api.ts';
 import {memberFillingStatus} from './filling-status.ts';
 import {ppdApi} from './ppd-api.ts';
@@ -45,7 +46,7 @@ async function sessionRoute(req:Request,b:Row){const v=b.body||{},action=v.actio
  const c=code(v.schoolCode),u=username(v.username),pw=password(v.password);await limit('login:'+c+':'+u,15,600);
  if(action==='login'){
   const context=await db.rpc('s4_login_context',{p_code:c,p_username:u});if(context.error)fail('Pengesahan akaun belum tersedia.',503);
-  const row=context.data,m=row?.data.members.find((m:Row)=>m.username===u&&m.active===1);if(!m?.authUserId)fail('Kod sekolah, ID atau kata laluan tidak betul.',401);if(!row.enabled)fail('Akses sekolah ini tidak aktif. Hubungi pemilik sistem.',423);
+  const row=context.data,m=row?.data.members.find((m:Row)=>m.username===u&&m.active===1);if(m?.passwordSetup?.until>now())fail('Akaun sedang disediakan. Cuba semula sebentar lagi.',423);if(!m?.authUserId)fail('Kod sekolah, ID atau kata laluan tidak betul.',401);if(!row.enabled)fail('Akses sekolah ini tidak aktif. Hubungi pemilik sistem.',423);
   const t=await signIn(m.authUserId,pw);if(t.user.id!==m.authUserId)fail('Akaun tidak dibenarkan.',403);
   const sid=secret(),opened=await db.rpc('s4_open_session',{p_id:row.id,p_member:m.id,p_uid:t.user.id,p_hash:await hash(sid),p_expires:new Date(Date.now()+604800000).toISOString()});
   if(opened.error)fail('Sesi belum dapat disimpan. Cuba semula.',503);if(!opened.data)fail('Akaun telah berubah atau dinyahaktifkan. Log masuk semula.',401);
@@ -103,6 +104,7 @@ Deno.serve(async(req:Request)=>{
    if(b!.path==='/api/ppd')return reply(await ppd.route(req,b!));
    if(b!.path==='/api/owner')return reply(await owners.route(req,b!));
    const {row,m}=await requireUser(req,b!);
+   if(b!.path==='/api/school'&&b!.body?.action==='set-account-password'){if(b!.method!=='POST')fail('Gunakan POST.',405);await limit('account-password:'+m.id,90,600);return reply(await directAccountPassword(db,row.id,m,b!.body));}
    if(b!.path==='/api/data'&&b!.body?.action==='transfer-export'){const {exportMoeisPack}=await import('./moeis-export.ts');return reply(exportMoeisPack(row.data,m,b!.body));}
    if(b!.path==='/api/data'&&b!.body?.action==='transfer-load')return reply(transferView(row.data,m,b!.body.year));
    if(b!.path==='/api/data'&&b!.body?.action==='transfer-import'){if(b!.method!=='POST')fail('Gunakan POST.',405);await limit('write:'+m.id,300,600);const result=transferImport(row.data,m,b!.body);await commit(row);return reply(result);}

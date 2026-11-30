@@ -53,6 +53,8 @@ const post=body=>api.route(request('owner-auth'),{...b,method:'POST',body});
 await assert.rejects(()=>post({action:'school-code',schoolId:'school-one',revision:0,confirmation:'ABC001',code:'ABC002'}),e=>e.status===409);
 await assert.rejects(()=>post({action:'school-code',schoolId:'school-one',revision:1,confirmation:'WRONG',code:'ABC002'}));
 await assert.rejects(()=>post({action:'school-code',schoolId:'school-one',revision:1,confirmation:'ABC001',code:'SUPERADMIN'}));
+for(const action of ['demo-account','demo-pps','set-admin-password'])await assert.rejects(()=>api.route(request('school-auth'),{...b,method:'POST',body:{action,schoolId:'school-one',index:0,password:'Fixture-password',confirmPassword:'Fixture-password'}}),e=>e.status===403);
+await assert.rejects(()=>post({action:'demo-account',schoolId:'school-one',index:0,password:'Fixture-password',confirmPassword:'Fixture-password'}),e=>e.status===403);
 await post({action:'school-code',schoolId:'school-one',revision:1,confirmation:'ABC001',code:'ABC002'});let school=tables.s4_schools[0];assert.equal(school.code,'ABC002');assert.equal(school.data.school.code,'ABC002');assert.equal(school.data.assessments.length,1);assert.equal(school.data.audit[0].actorId,'platform-owner');
 await post({action:'school-status',schoolId:'school-one',revision:2,confirmation:'ABC002',enabled:false});assert.equal(school.enabled,false);assert.deepEqual(school.data.sessions,[]);assert.equal(school.data.assessments.length,1);
 await assert.rejects(()=>post({action:'delete-school',schoolId:'school-one'}));

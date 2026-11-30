@@ -1,3 +1,5 @@
+import {directAccountPassword} from './account-password.ts';
+import {demoAccountTarget,assignDemoPPS} from './demo-accounts.ts';
 import {schoolDeletion} from './owner-delete.ts';
 import {ApiError,fail,hash,secret,now,password,code,audit,schoolCommand,type Row} from './domain.ts';
 
@@ -44,6 +46,18 @@ export function ownerApi(db:any,signIn:(uid:string,pw:string)=>Promise<Row>,auth
  }
  async function route(req:Request,b:Row){
   const o=await requireOwner(req,b);await limit('owner-read:'+o.id,120,600);const v=b.body||{};
+  if(['set-admin-password','demo-account','demo-pps'].includes(v.action)){
+   if(b.method!=='POST')fail('Gunakan POST.',405);await limit('owner-password-write:'+o.id,100,600);
+   if(typeof v.schoolId!=='string')fail('Pilih sekolah.');
+   const result=await db.from('s4_schools').select('*').eq('id',v.schoolId).maybeSingle(),row=result.data;
+   if(result.error||!row?.enabled)fail('Sekolah aktif tidak ditemui.',404);
+   const actor={id:o.id,role:'admin',active:1,displayName:'Super Admin'};
+   if(v.action==='set-admin-password'){const target=row.data.members.find((x:Row)=>x.id===v.memberId&&x.role==='admin'&&x.active===1);if(!target)fail('Admin sekolah tidak ditemui.',404);return directAccountPassword(db,row.id,actor,{memberId:target.id,password:v.password,confirmPassword:v.confirmPassword},true);}
+   if(v.action==='demo-account'){const target=demoAccountTarget(row.data,v.index);return directAccountPassword(db,row.id,actor,{...target,password:v.password,confirmPassword:v.confirmPassword},true);}
+   demoAccountTarget(row.data,0);const summary=assignDemoPPS(row.data,actor);
+   const saved=await db.from('s4_schools').update({data:row.data,revision:row.revision+1,updated_at:now()}).eq('id',row.id).eq('revision',row.revision).eq('enabled',true).select('id');
+   if(saved.error)fail('Penugasan belum dapat disimpan.',503);if(!saved.data?.length)fail('Rekod berubah. Cuba semula.',409);return {ok:true,...summary};
+  }
   if(v.action==='status')return (await import('./filling-status.ts')).platformFillingStatus(db,v);
   if(['transfer-load','transfer-import','transfer-export'].includes(v.action)){
    const {transferView,transferImport}=await import('./transfer-api.ts');
