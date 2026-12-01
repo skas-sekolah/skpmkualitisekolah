@@ -32,6 +32,10 @@ async function run(){
  button('management','3.3').props.onClick();button('strength','A3').props.onClick();button('achievement',A.ACHIEVEMENT_ITEMS[0].id).props.onClick();button('standard4','4').props.onClick();
  assert.deepEqual(clicked,[['management','3.3'],['strength','A3'],['achievement',A.ACHIEVEMENT_ITEMS[0].id],['standard4','4']]);
  const html=renderToStaticMarkup(element);
+ const compact=renderToStaticMarkup(P.default({...props,compact:true}));
+ assert(!compact.includes('data-progress-standard='),'Dashboard must not render individual aspect/unit/teacher tiles');
+ for(const label of ['Kekuatan Kami','Pengurusan Kami','Pencapaian Kami','Standard 4','3 / 6 penilaian'])assert(compact.includes(label),label);
+ assert(html.includes('data-progress-standard="A3"'),'Status Pengisian retains detailed aspects');
  for(const label of ['Kemajuan Kekuatan Kami','Kemajuan Pengurusan Kami','Kemajuan Pencapaian Kami','Kemajuan Standard 4','50%','3 / 6 penilaian'])assert(html.includes(label),label);
  const managementSection=elements.find(e=>e.type==='section'&&e.props['aria-label']==='Kemajuan Pengurusan Kami');
  assert(!JSON.stringify(managementSection).includes('data-progress-standard":"4"'),'Standard 4 must not be included in management’s denominator');
@@ -44,7 +48,7 @@ async function run(){
  const portalText=fs.readFileSync('app/skas-portal.tsx','utf8'),portal=ts.createSourceFile('portal.tsx',portalText,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
  let navigation;const summaries=[],modules=[];
  function walk(n){if(ts.isVariableDeclaration(n)&&n.name.getText(portal)==='navigate')navigation=n.initializer;if(ts.isJsxSelfClosingElement(n)){const name=n.tagName.getText(portal);if(name==='ProgressSummary')summaries.push(n);if(name==='ManagementModule')modules.push(n);}ts.forEachChild(n,walk);}walk(portal);
- assert.equal(summaries.length,2,'Dashboard and Status Pengisian share the same completion component');
+ assert.equal(summaries.length,2,'Dashboard and Status Pengisian share the same completion component');assert.equal(summaries.filter(n=>n.attributes.properties.some(p=>p.name?.getText(portal)==='compact')).length,1,'Only dashboard uses compact totals');
  const expression=s=>ts.transpile('const result='+s+';',{target:ts.ScriptTarget.ES2022}).replace('const result =','return');
  for(const summary of summaries){const callback=summary.attributes.properties.find(p=>p.name?.getText(portal)==='onOpen').initializer.expression;const calls=[];const handler=new Function('navigate',expression(callback.getText(portal)))((...args)=>calls.push(args));handler('management','3.3');assert.deepEqual(calls,[['management',undefined,'3.3']]);handler('strength','A3');assert.deepEqual(calls.at(-1),['strength','A3']);}
  const changes=[],context={standard4Allowed:true,uploadsActive:()=>false,dirty:false,window:{confirm:()=>false},session:{isAdmin:true},nav:[],records:[],setError:()=>{},setDirty:()=>{},setMobileOpen:()=>{},setPage:v=>changes.push(['page',v]),setManagementTarget:v=>changes.push(['management',v]),setAchievementTarget:v=>changes.push(['achievement',v]),setTaskModule:()=>{},setTaskTarget:()=>{},setAspect:v=>changes.push(['aspect',v]),setNotice:()=>{}};
