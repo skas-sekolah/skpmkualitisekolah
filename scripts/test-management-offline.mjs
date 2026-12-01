@@ -39,7 +39,7 @@ await engine.discardManagement(2026,'1.1.1');await engine.managementCall({action
 connected=false;await engine.managementCall({action:'save',aspect:'1.1.1',year:2026,revision:3,data:draft});
 api.managementCommand(d,admin,{action:'assign',aspect:'1.1.1',year:2026,revision:3,assigneeId:'other',reviewerId:'reviewer'});
 connected=true;await engine.sync();assert.ok(engine.managementPending()[0].error.includes('ditugaskan'));assert.equal(d.management['2026']['1.1.1'].revision,4,'Revoked editor cannot write');
-const hidden=await engine.managementCall({action:'load',year:2026});assert.equal(hidden.records.find(r=>r.aspect==='1.1.1').canRead,false);assert.deepEqual(hidden.records.find(r=>r.aspect==='1.1.1').data.scores,{},'Local overlay must not defeat fresh server permissions');
+const hidden=await engine.managementCall({action:'load',year:2026});assert.equal(hidden.records.find(r=>r.aspect==='1.1.1').canRead,true);assert.equal(hidden.records.find(r=>r.aspect==='1.1.1').canEdit,false);assert.deepEqual(hidden.records.find(r=>r.aspect==='1.1.1').data,api.managementView(d,writer,2026).records.find(r=>r.aspect==='1.1.1').data,'Read-only monitoring must show server data');
 engine.lock();assert.equal(engine.key,null);assert.equal(engine.snapshot,null);
 console.log('PASS management offline: encrypted draft/cache, no plaintext, offline recovery, previous-year cache boundaries, official actions online-only, preserve queues across Standard 4 refresh, sync, recoverable conflicts, live assignment revocation and lock. No external accounts or database writes.');
 // New unit rows and admin summary must survive the same encrypted offline workflow.

@@ -34,9 +34,9 @@ for(const [module,aspect,command,view,data] of [
 console.log('PASS Admin/pentadbir: six leadership positions, separate observers, same observer/reviewer permitted for other teachers, own-record rejection, legacy assignments, role-bound marks, Admin entry across all three modules, leadership-only review across three modules, alias identity and immediate demotion/inactive revocation. Fictional data only.');
 
 // Unassigned PK1 reads the full school, including all aggregate rows, without gaining mutation rights.
-for(const position of ['PK','PK1','PK 1','GPK1','PENOLONG KANAN PENTADBIRAN']){
+for(const position of ['PK','PK1','PK 1','GPK1','PENOLONG KANAN PENTADBIRAN','PK HEM','PK KOKU','PK PETANG','PK PEND. KHAS']){
  const doc=setup(),pk=doc.members.find(m=>m.teacherId==='leader1');doc.teachers.find(t=>t.id===pk.teacherId).position=position;
- assert.equal(D.session(doc,pk).isPK1,true,position);
+ assert.equal(D.session(doc,pk).isSchoolLeader,true,position);assert.equal(D.canMonitorSchool(doc,pk),true,position);
  for(const [aspect,view,command] of [['A3',ST.strengthView,ST.strengthCommand],['1.1.1',MG.managementView,MG.managementCommand],['5.3.1',A.achievementView,A.achievementCommand]]){
   const r=view(doc,pk,2026).records.find(r=>r.aspect===aspect);assert.equal(r.canRead,true);assert.equal(r.canEdit,false);assert.equal(r.canReview,false);
   for(const action of ['save','submit','verify','assign'])assert.throws(()=>command(structuredClone(doc),pk,{action,aspect,year:2026,revision:0}),e=>e.status===403);
@@ -44,7 +44,7 @@ for(const position of ['PK','PK1','PK 1','GPK1','PENOLONG KANAN PENTADBIRAN']){
  const r=MM.emptyManagementRecord('3.2.2.1',2026);r.data.rows=[{id:'club-other',name:'Other club',memberIds:['teacher:pyd'],status:'draft',data:{scores:{a:4},notes:'',evidence:[]}}];doc.management={2026:{'3.2.2.1':r}};
  const v=MG.managementView(doc,pk,2026).records.find(r=>r.aspect==='3.2.2.1');assert.equal(v.data.rows.length,1);assert.equal(v.data.rows[0].canEdit,false);assert.equal(v.data.rows[0].data.scores.a,4);
  assert.equal(D.getData(doc,pk).teachers.length,doc.teachers.length);assert.equal(D.mayWrite(doc,pk,doc.teachers[0],'pertama',2026),false);
- const teacher=doc.teachers.find(t=>t.id===pk.teacherId);teacher.position='PK HEM';assert.equal(D.session(doc,pk).isPK1,false);assert.equal(ST.strengthView(doc,pk,2026).records.find(r=>r.aspect==='A3').canRead,false);
+ const teacher=doc.teachers.find(t=>t.id===pk.teacherId);teacher.position='GAB';assert.equal(D.session(doc,pk).isPK1,false);assert.equal(ST.strengthView(doc,pk,2026).records.find(r=>r.aspect==='A3').canRead,false);
  teacher.position=position;pk.active=0;assert.equal(D.isPK1(doc,pk),false);assert.throws(()=>MG.managementView(doc,pk,2026),e=>e.status===403);
 }
-console.log('PASS PK1: whole-school visibility across modules and Standard 4; aggregate rows retained; no unassigned writes/verification; demotion and inactive account revoke access.');
+console.log('PASS all school leaders: whole-school visibility across modules and Standard 4; aggregate rows retained; no unassigned writes/verification; demotion and inactive account revoke access.');

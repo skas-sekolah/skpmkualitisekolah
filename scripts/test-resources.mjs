@@ -103,7 +103,7 @@ const rubrics=JSON.parse(fs.readFileSync('app/management-rubric.json','utf8'));f
  const aspect='3.2.4.1',revision=A.managementView(d,who('admin'),2026).records.find(r=>r.aspect===aspect).revision;
  call('admin',{action:'pps-assignments',groups:[{module:'management',rows:[{aspect,revision,units:[{id:'football',name:'Bola sepak',memberIds:['p1']},{id:'badminton',name:'Badminton',memberIds:['p2']}]}]}]});
  const visible=A.managementView(d,who('p1'),2026).records.find(r=>r.aspect===aspect);
- assert.deepEqual(visible.data.rows.map(r=>r.id),['football']);
+ assert.deepEqual(visible.data.rows.map(r=>r.id),['football','badminton']);assert.equal(visible.data.rows[0].canEdit,true);assert.equal(visible.data.rows[1].canEdit,false);
  denied('admin',{action:'pps-assignments',groups:[{module:'management',rows:[{aspect,revision,units:[]}]}]},409);
  console.log('PASS central PPS unit assignment: atomic unit dispatch, persisted unit members, immediate read permissions and stale revision rejection.');
 }
