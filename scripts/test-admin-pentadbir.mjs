@@ -11,8 +11,8 @@ assert.equal(D.mayWrite(d,one,d.teachers[0],'pertama',2026),true);assert.equal(D
 const form={teacherId:'pyd',year:2026,stage:'pertama',epoch:'roles',status:'draft',revision:0,scores:Array(38).fill(4),evaluator:'Forged',date:'2026-10-23',subject:'Matematik',classroom:'4 Rekaan',notes:'Rekaan',evidence:['https://example.test/proof'],mutationId:crypto.randomUUID()};
 for(const [stage,actor] of [['pertama',one],['kedua',two]]){let a=D.dataCommand(d,actor,{action:'save',assessment:{...form,stage,mutationId:crypto.randomUUID()}}).assessment;assert.equal(a.evaluator,actor.displayName);a=D.dataCommand(d,actor,{action:'save',assessment:{...form,stage,revision:1,status:'submitted',mutationId:crypto.randomUUID()}}).assessment;const verify={action:'pdpc-review',id:a.id,revision:2,decision:'verify'};if(actor===one){assert.throws(()=>D.dataCommand(d,one,verify),e=>e.status===403);}else{D.dataCommand(d,one,verify);assert.equal(d.assessments.find(x=>x.id===a.id).status,'verified');}}
 assert.equal(new Set(d.assessments.map(a=>a.id)).size,2);
-// Assignment in one year never exposes another year's scores.
-d.assessments.push({...d.assessments[0],id:'prior-year',year:2025});assert.equal(D.getData(d,two).assessments.some(a=>a.id==='prior-year'),false);assert.equal(D.getData(d,admin).assessments.some(a=>a.id==='prior-year'),true);assert.equal(D.mayWrite(d,one,d.teachers.find(t=>t.id===one.teacherId),'kendiri',2026),true);
+// PK1 monitors all years; other assigned observers remain limited to assigned years.
+d.assessments.push({...d.assessments[0],id:'prior-year',year:2025});assert.equal(D.getData(d,two).assessments.some(a=>a.id==='prior-year'),true);assert.equal(D.getData(d,admin).assessments.some(a=>a.id==='prior-year'),true);assert.equal(D.mayWrite(d,one,d.teachers.find(t=>t.id===one.teacherId),'kendiri',2026),true);
 
 const before=structuredClone(d);assert.throws(()=>D.dataCommand(d,admin,{action:'pdpc-assignments',year:2026,revision:1,rows:[{teacherId:'leader0',observerId:'teacher:leader0',observer2Id:'teacher:leader1',reviewerId:'teacher:leader0'}]}),e=>e.status===400);assert.deepEqual(d,before);
 assert.equal(S.observationOfficer({observerId:'legacy'},'kedua'),'legacy');assert.equal(S.observationOfficer({observerId:'legacy',observer2Id:null},'kedua'),null);
@@ -32,3 +32,19 @@ for(const [module,aspect,command,view,data] of [
  doc.teachers.find(t=>t.id==='leader0').position='GURU BESAR';assert.equal(D.eligibleReviewAssignee(doc,reviewer.id,2026),true);doc.teachers.find(t=>t.id==='leader0').inactiveFromYear=2026;assert.equal(D.eligibleReviewAssignee(doc,reviewer.id,2026),false);
 }
 console.log('PASS Admin/pentadbir: six leadership positions, separate observers, same observer/reviewer permitted for other teachers, own-record rejection, legacy assignments, role-bound marks, Admin entry across all three modules, leadership-only review across three modules, alias identity and immediate demotion/inactive revocation. Fictional data only.');
+
+// Unassigned PK1 reads the full school, including all aggregate rows, without gaining mutation rights.
+for(const position of ['PK','PK1','PK 1','GPK1','PENOLONG KANAN PENTADBIRAN']){
+ const doc=setup(),pk=doc.members.find(m=>m.teacherId==='leader1');doc.teachers.find(t=>t.id===pk.teacherId).position=position;
+ assert.equal(D.session(doc,pk).isPK1,true,position);
+ for(const [aspect,view,command] of [['A3',ST.strengthView,ST.strengthCommand],['1.1.1',MG.managementView,MG.managementCommand],['5.3.1',A.achievementView,A.achievementCommand]]){
+  const r=view(doc,pk,2026).records.find(r=>r.aspect===aspect);assert.equal(r.canRead,true);assert.equal(r.canEdit,false);assert.equal(r.canReview,false);
+  for(const action of ['save','submit','verify','assign'])assert.throws(()=>command(structuredClone(doc),pk,{action,aspect,year:2026,revision:0}),e=>e.status===403);
+ }
+ const r=MM.emptyManagementRecord('3.2.2.1',2026);r.data.rows=[{id:'club-other',name:'Other club',memberIds:['teacher:pyd'],status:'draft',data:{scores:{a:4},notes:'',evidence:[]}}];doc.management={2026:{'3.2.2.1':r}};
+ const v=MG.managementView(doc,pk,2026).records.find(r=>r.aspect==='3.2.2.1');assert.equal(v.data.rows.length,1);assert.equal(v.data.rows[0].canEdit,false);assert.equal(v.data.rows[0].data.scores.a,4);
+ assert.equal(D.getData(doc,pk).teachers.length,doc.teachers.length);assert.equal(D.mayWrite(doc,pk,doc.teachers[0],'pertama',2026),false);
+ const teacher=doc.teachers.find(t=>t.id===pk.teacherId);teacher.position='PK HEM';assert.equal(D.session(doc,pk).isPK1,false);assert.equal(ST.strengthView(doc,pk,2026).records.find(r=>r.aspect==='A3').canRead,false);
+ teacher.position=position;pk.active=0;assert.equal(D.isPK1(doc,pk),false);assert.throws(()=>MG.managementView(doc,pk,2026),e=>e.status===403);
+}
+console.log('PASS PK1: whole-school visibility across modules and Standard 4; aggregate rows retained; no unassigned writes/verification; demotion and inactive account revoke access.');
