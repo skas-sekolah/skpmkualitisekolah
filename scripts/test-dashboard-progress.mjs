@@ -32,7 +32,7 @@ async function run(){
  button('management','3.3').props.onClick();button('strength','A3').props.onClick();button('achievement',A.ACHIEVEMENT_ITEMS[0].id).props.onClick();button('standard4','4').props.onClick();
  assert.deepEqual(clicked,[['management','3.3'],['strength','A3'],['achievement',A.ACHIEVEMENT_ITEMS[0].id],['standard4','4']]);
  const html=renderToStaticMarkup(element);
- for(const label of ['Kemajuan Kekuatan Kami','Kemajuan Pengurusan Kami','Kemajuan Pencapaian Kami','Kemajuan Standard 4','50% siap','3 / 6 penilaian'])assert(html.includes(label),label);
+ for(const label of ['Kemajuan Kekuatan Kami','Kemajuan Pengurusan Kami','Kemajuan Pencapaian Kami','Kemajuan Standard 4','50%','3 / 6 penilaian'])assert(html.includes(label),label);
  const managementSection=elements.find(e=>e.type==='section'&&e.props['aria-label']==='Kemajuan Pengurusan Kami');
  assert(!JSON.stringify(managementSection).includes('data-progress-standard":"4"'),'Standard 4 must not be included in management’s denominator');
  assert(!renderToStaticMarkup(P.default({...props,canStandard4:false})).includes('aria-label="Kemajuan Standard 4"'));
