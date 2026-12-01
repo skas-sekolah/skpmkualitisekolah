@@ -13,7 +13,7 @@ const current=(d,aspect='A4',year=2026)=>S.strengthView(d,member(d,'admin'),year
 const denied=(d,id,body,status)=>{const old=structuredClone(d);assert.throws(()=>call(d,id,body),e=>e.status===status);assert.deepEqual(d,old,'Rejected command must be atomic');};
 const d=fixture();
 assert.equal(S.strengthView(d,member(d,'other'),2026).records.length,9);
-assert.ok(S.strengthView(d,member(d,'other'),2026).records.every(r=>!r.canRead&&!r.canEdit));
+assert.ok(S.strengthView(d,member(d,'other'),2026).records.every(r=>r.canRead&&!r.canEdit));
 assert.throws(()=>S.strengthView(d,member(d,'admin'),'2026'),e=>e.status===400);
 denied(d,'writer',{action:'assign',revision:0,assigneeId:'writer',reviewerId:'reviewer'},403);
 denied(d,'admin',{action:'assign',revision:0,assigneeId:'writer',reviewerId:'writer'},400);
@@ -26,13 +26,13 @@ denied(d,'writer',{action:'save',revision:0,data,mutationId:'aaaaaaaa-1111-2222'
 denied(d,'writer',{action:'save',revision:1,data:{...data,rows:[{...data.rows[0],working:11}]},mutationId:'aaaaaaaa-1111-2222'},400);
 call(d,'writer',{action:'save',revision:1,data,mutationId:'aaaaaaaa-1111-2222'});
 const audits=d.audit.length;call(d,'writer',{action:'save',revision:1,data,mutationId:'aaaaaaaa-1111-2222'});assert.equal(d.audit.length,audits);assert.equal(current(d).revision,2);
-const hidden=S.strengthView(d,member(d,'other'),2026).records.find(r=>r.aspect==='A4');assert.equal(hidden.data.rows.length,0);assert.equal(hidden.canRead,false);
+const hidden=S.strengthView(d,member(d,'other'),2026).records.find(r=>r.aspect==='A4');assert.equal(hidden.data.rows.length,1);assert.equal(hidden.canRead,true);assert.equal(hidden.canEdit,false);
 assert.equal(M.strengthMetrics('A4',current(d).data)[2].value,80);
 call(d,'writer',{action:'submit',revision:2});assert.equal(current(d).status,'submitted');
 denied(d,'writer',{action:'verify',revision:3},403);denied(d,'other',{action:'verify',revision:3},403);
 denied(d,'writer',{action:'save',revision:3,data,mutationId:'bbbbbbbb-1111-2222'},409);
 denied(d,'admin',{action:'assign',revision:3,assigneeId:'other',reviewerId:'reviewer'},409);
-call(d,'reviewer',{action:'return',revision:3,feedback:'Sila semak bilangan sekali lagi.'});assert.equal(current(d).status,'returned');assert.equal(S.strengthView(d,member(d,'other'),2026).records.find(r=>r.aspect==='A4').feedback,'');
+call(d,'reviewer',{action:'return',revision:3,feedback:'Sila semak bilangan sekali lagi.'});assert.equal(current(d).status,'returned');assert.equal(S.strengthView(d,member(d,'other'),2026).records.find(r=>r.aspect==='A4').feedback,'Sila semak bilangan sekali lagi.');
 call(d,'writer',{action:'save',revision:4,data,mutationId:'bbbbbbbb-1111-2222'});call(d,'writer',{action:'submit',revision:5});call(d,'reviewer',{action:'verify',revision:6});assert.equal(current(d).status,'verified');assert.equal(current(d).verifiedBy,'reviewer');assert.equal(current(d).verifiedName,'Penyemak');
 denied(d,'writer',{action:'save',revision:7,data,mutationId:'cccccccc-1111-2222'},409);
 denied(d,'reviewer',{action:'reopen',revision:7,feedback:''},400);

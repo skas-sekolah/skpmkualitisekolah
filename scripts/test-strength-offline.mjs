@@ -39,6 +39,6 @@ await engine.discardStrength(2026,'A4');await engine.strengthCall({action:'load'
 connected=false;await engine.strengthCall({action:'save',aspect:'A4',year:2026,revision:3,data:draft});
 api.strengthCommand(d,admin,{action:'assign',aspect:'A4',year:2026,revision:3,assigneeId:'other',reviewerId:'reviewer'});
 connected=true;await engine.sync();assert.ok(engine.strengthPending()[0].error.includes('ditugaskan'));assert.equal(d.strength['2026'].A4.revision,4,'Revoked editor cannot write');
-const hidden=await engine.strengthCall({action:'load',year:2026});assert.equal(hidden.records.find(r=>r.aspect==='A4').canRead,false);assert.equal(hidden.records.find(r=>r.aspect==='A4').data.rows.length,0,'Local overlay must not defeat fresh server permissions');
+const hidden=await engine.strengthCall({action:'load',year:2026});assert.equal(hidden.records.find(r=>r.aspect==='A4').canRead,true);assert.equal(hidden.records.find(r=>r.aspect==='A4').canEdit,false);assert.deepEqual(hidden.records.find(r=>r.aspect==='A4').data,api.strengthView(d,writer,2026).records.find(r=>r.aspect==='A4').data,'Read-only monitoring must show server data, not revoked pending edits');
 engine.lock();assert.equal(engine.key,null);assert.equal(engine.snapshot,null);
 console.log('PASS strength offline: encrypted draft/cache, no plaintext, offline recovery, previous-year cache boundaries, official actions online-only, preserve queues across Standard 4 refresh, sync, recoverable conflicts, live assignment revocation and lock. No external accounts or database writes.');

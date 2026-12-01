@@ -59,7 +59,7 @@ export class OfflineEngine{
  }
  apply(a:Assessment){if(!this.snapshot)return;this.snapshot.data.assessments=[...this.snapshot.data.assessments.filter(x=>x.id!==a.id),a];}
  strengthPending(){return this.snapshot?.strengthPending??[];}
- strengthOverlay(bundle:StrengthBundle){const copy=structuredClone(bundle);for(const pending of this.strengthPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canRead)r.data=structuredClone(pending.data);}return copy;}
+ strengthOverlay(bundle:StrengthBundle){const copy=structuredClone(bundle);for(const pending of this.strengthPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canEdit)r.data=structuredClone(pending.data);}return copy;}
  async rememberStrength(bundle:StrengthBundle){if(bundle.sessionId!==this.session.memberId)throw Error('Akaun berubah. Log masuk semula.');if(this.snapshot){this.snapshot.strengthCache??={};this.snapshot.strengthCache[String(bundle.year)]=structuredClone(bundle);await this.persist();}this.emit();return this.strengthOverlay(bundle);}
  async strengthCall(body:Record<string,unknown>):Promise<StrengthBundle>{
   const year=body.year;if(!validYear(year))throw Error('Tahun tidak sah.');if(!this.snapshot&&this.connected())await this.load();
@@ -84,7 +84,7 @@ export class OfflineEngine{
  }
  async discardStrength(year:number,aspect:string){if(!this.snapshot)return;this.snapshot.strengthPending=this.strengthPending().filter(p=>p.year!==year||p.aspect!==aspect);await this.persist();this.emit();}
  managementPending(){return this.snapshot?.managementPending??[];}
- managementOverlay(bundle:ManagementBundle){const copy=structuredClone(bundle);for(const pending of this.managementPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canRead)r.data=structuredClone(pending.data);}return copy;}
+ managementOverlay(bundle:ManagementBundle){const copy=structuredClone(bundle);for(const pending of this.managementPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canEdit)r.data=structuredClone(pending.data);}return copy;}
  async rememberManagement(bundle:ManagementBundle){if(bundle.sessionId!==this.session.memberId)throw Error('Akaun berubah. Log masuk semula.');if(this.snapshot){this.snapshot.managementCache??={};this.snapshot.managementCache[String(bundle.year)]=structuredClone(bundle);await this.persist();}this.emit();return this.managementOverlay(bundle);}
  async managementCall(body:Record<string,unknown>):Promise<ManagementBundle>{
   const year=body.year;if(!validManagementYear(year))throw Error('Tahun tidak sah.');if(!this.snapshot&&this.connected())await this.load();
@@ -110,7 +110,7 @@ export class OfflineEngine{
  }
  async discardManagement(year:number,aspect:string){if(!this.snapshot)return;this.snapshot.managementPending=this.managementPending().filter(p=>p.year!==year||p.aspect!==aspect);await this.persist();this.emit();}
  achievementPending(){return this.snapshot?.achievementPending??[];}
- achievementOverlay(bundle:AchievementBundle){const copy=structuredClone(bundle);for(const pending of this.achievementPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canRead)r.data=structuredClone(pending.data);}return copy;}
+ achievementOverlay(bundle:AchievementBundle){const copy=structuredClone(bundle);for(const pending of this.achievementPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canEdit)r.data=structuredClone(pending.data);}return copy;}
  async rememberAchievement(bundle:AchievementBundle){if(bundle.sessionId!==this.session.memberId)throw Error('Akaun berubah. Log masuk semula.');if(this.snapshot){this.snapshot.achievementCache??={};this.snapshot.achievementCache[String(bundle.year)]=structuredClone(bundle);await this.persist();}this.emit();return this.achievementOverlay(bundle);}
  async achievementCall(body:Record<string,unknown>):Promise<AchievementBundle>{
   const year=body.year;if(!validAchievementYear(year))throw Error('Tahun tidak sah.');if(!this.snapshot&&this.connected())await this.load();
