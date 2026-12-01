@@ -23,7 +23,7 @@ export const admin=(m:Row)=>{if(m.role!=='admin')fail('Tindakan ini hanya untuk 
 export const own=(d:SchoolDoc,m:Row)=>d.teachers.find(t=>t.id===m.teacherId);
 // Teacher references allow planning before account activation. Access is resolved
 // from the current account-to-teacher link, never from a matching display name.
-export const schoolLeader=(position:unknown)=>typeof position==='string'&&/^(GURU BESAR|PENGETUA|PK(?:\s|$)|GPK(?:\s|$)|(?:GURU )?PENOLONG KANAN(?:\s|$))/.test(position.trim().toUpperCase().replace(/\s+/g,' '));
+export const schoolLeader=(position:unknown)=>typeof position==='string'&&/^(GURU BESAR|PENGETUA|PK(?:1)?(?:\s|$)|GPK(?:1)?(?:\s|$)|(?:GURU )?PENOLONG KANAN(?:\s|$))/.test(position.trim().toUpperCase().replace(/\s+/g,' '));
 export function assignedMember(d:SchoolDoc,id:unknown):Row|undefined{
  if(typeof id!=='string')return undefined;
  if(id.startsWith('staff:')){const staffId=id.slice(6);if(!(d.staff??[]).some(s=>s.id===staffId))return undefined;const matches=d.members.filter(m=>m.staffId===staffId&&m.active===1);return matches.length===1?matches[0]:undefined;}
