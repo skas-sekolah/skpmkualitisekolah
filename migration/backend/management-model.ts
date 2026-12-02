@@ -1192,12 +1192,12 @@ export type ManagementUnitId=typeof MANAGEMENT_UNITS[number]['id'];
 export type ManagementStatus='draft'|'submitted'|'returned'|'verified';
 export const STATUS_NAMES:Record<ManagementStatus,string>={draft:'Draf',submitted:'Menunggu semakan',returned:'Perlu pembetulan',verified:'Disahkan'};
 export type ActionEvidence={document:string;documents?:string[];notes:string;url:string;urls?:string[]};
-export type ManagementRow={id:string;name:string;percent:number|null;notes:string;url:string;data?:ManagementData;memberIds?:string[];status?:ManagementStatus;lastEditorId?:string;canEdit?:boolean};
+export type ManagementRow={id:string;name:string;percent:number|null;notes:string;url:string;data?:ManagementData;memberIds?:string[];status?:ManagementStatus;lastEditorId?:string;canEdit?:boolean;canSupplement?:boolean};
 export type ManagementData={scores:Record<string,number|null>;notes:string;evidence:string[];mode?:'actions'|'units'|'unit-actions';rows?:ManagementRow[];actionEvidence?:Record<string,ActionEvidence>};
 export type ReportNotes={revision:number;principal:string;schoolType:string;date:string;strengths:string;improvements:string;updatedAt:string|null};
 export type PdpcSummary={count:number;expectedCount:number;overall:number|null;aspects:{code:string;value:number|null;count:number}[]};
 export type SchoolReport={notes:ReportNotes;pdpc:Record<'submitted'|'all',Record<'all'|'kendiri'|'pertama'|'kedua',PdpcSummary>>};
-export type ManagementRecord={aspect:ManagementUnitId;year:number;revision:number;status:ManagementStatus;assigneeId:string|null;pssIds?:string[];reviewerId:string|null;data:ManagementData;canRead:boolean;canEdit:boolean;canReview:boolean;canReopen?:boolean;canAdmin?:boolean;updatedAt:string|null;updatedBy:string|null;submittedAt:string|null;verifiedAt:string|null;verifiedBy:string|null;verifiedName?:string|null;feedback:string;lastMutationId?:string;lastMutationActor?:string};
+export type ManagementRecord={aspect:ManagementUnitId;year:number;revision:number;status:ManagementStatus;assigneeId:string|null;pssIds?:string[];reviewerId:string|null;data:ManagementData;canRead:boolean;canEdit:boolean;canSupplement?:boolean;canReview:boolean;canReopen?:boolean;canAdmin?:boolean;updatedAt:string|null;updatedBy:string|null;submittedAt:string|null;verifiedAt:string|null;verifiedBy:string|null;verifiedName?:string|null;feedback:string;lastMutationId?:string;lastMutationActor?:string};
 export type ManagementBundle={isPGB?:boolean;year:number;records:ManagementRecord[];people:{id:string;name:string}[];school:{code:string;name:string};sessionId:string;report?:SchoolReport};
 export type PendingManagement={year:number;aspect:ManagementUnitId;revision:number;data:ManagementData;mutationId:string;error?:string};
 export function emptyManagementData():ManagementData{return {scores:{},notes:'',evidence:[]};}
