@@ -12,4 +12,6 @@ d.management[2026]['3.2.2.1']={...M.emptyManagementRecord('3.2.2.1',2026),data:{
 b=S.schoolFillingStatus(d,2026);const clubs=b.rows.filter(r=>r.tab==='clubs');assert.equal(clubs.length,2);assert.equal(clubs[0].state,'done');assert.equal(clubs[1].state,'empty');assert.equal(b.rows.find(r=>r.id==='3.2.2.1').state,'working');assert.ok(!JSON.stringify(b).includes('authUserId'));assert.ok(!b.rows.some(r=>'data'in r||'scores'in r));
 d.management[2025]={};assert.ok(S.schoolFillingStatus(d,2025).rows.every(r=>r.state==='empty'));console.log('PASS filling status: five reference tabs, zero, partial/complete, row independence, year isolation, access guards, no mutation, no raw scores.');
 
-for(const position of ['PK1','GPK1','PK 1','PENOLONG KANAN PENTADBIRAN']){const copy=structuredClone(d);copy.teachers[0].position=position;assert.doesNotThrow(()=>S.memberFillingStatus(copy,copy.members[1],2026),position);}
+for(const position of ['GURU BESAR','PK','PK1','GPK1','PK 1','PENOLONG KANAN PENTADBIRAN','PK HEM','PK KOKU','PK PETANG','PK PEND. KHAS']){const copy=structuredClone(d);copy.teachers[0].position=position;const adminView=S.memberFillingStatus(copy,copy.members[0],2026),leaderView=S.memberFillingStatus(copy,copy.members[1],2026);assert.deepEqual(leaderView.rows,adminView.rows,position+' sees all school rows, including records assigned to others');}
+
+console.log('PASS all six leadership positions and PK1 aliases receive the same full-school filling rows as Admin.');
