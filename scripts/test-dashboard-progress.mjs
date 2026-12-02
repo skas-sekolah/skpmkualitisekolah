@@ -35,6 +35,13 @@ async function run(){
  const compact=renderToStaticMarkup(P.default({...props,compact:true}));
  assert(!compact.includes('data-progress-standard='),'Dashboard must not render individual aspect/unit/teacher tiles');
  for(const label of ['Kekuatan Kami','Pengurusan Kami','Pencapaian Kami','Standard 4','3 / 6 penilaian'])assert(compact.includes(label),label);
+ const compactActions=[],compactElements=[];
+ const compactElement=P.default({...props,compact:true,onOpen:(...v)=>compactActions.push(v),onStandard4:()=>compactActions.push(['standard4']),onStatus:()=>compactActions.push(['status'])});
+ function compactVisit(n){if(!n||typeof n!=='object')return;if(Array.isArray(n)){n.forEach(compactVisit);return;}compactElements.push(n);compactVisit(n.props?.children);}compactVisit(compactElement);
+ for(const id of ['strength','management','achievement','standard4'])compactElements.find(n=>n.type==='button'&&n.props['data-progress-overview']===id).props.onClick();
+ compactElements.find(n=>n.type==='button'&&n.props['aria-label']==='Buka halaman Status Pengisian').props.onClick();
+ assert.deepEqual(compactActions,[['strength'],['management'],['achievement'],['standard4'],['status']],'Every compact module card and the Status heading must navigate');
+
  assert(html.includes('data-progress-standard="A3"'),'Status Pengisian retains detailed aspects');
  for(const label of ['Kemajuan Kekuatan Kami','Kemajuan Pengurusan Kami','Kemajuan Pencapaian Kami','Kemajuan Standard 4','50%','3 / 6 penilaian'])assert(html.includes(label),label);
  const managementSection=elements.find(e=>e.type==='section'&&e.props['aria-label']==='Kemajuan Pengurusan Kami');
@@ -55,6 +62,20 @@ async function run(){
  const makeNav=ctx=>new Function(...Object.keys(ctx),expression(navigation.getText(portal)))(...Object.values(ctx));
  makeNav(context)('management',undefined,'3.3');assert.deepEqual(changes,[['page','management'],['management','3.3']]);changes.length=0;makeNav({...context,dirty:true})('management',undefined,'3.3');assert.equal(changes.length,0,'Unsaved changes must still block navigation when declined');
  makeNav({...context,standard4Allowed:false})('standard4');assert.equal(changes.length,0,'Standard 4 privacy guard remains enforced');
+
+ const ppsButtons=[];function findPps(n){if(ts.isJsxElement(n)&&n.openingElement.tagName.getText(portal)==='button'&&n.children.some(c=>ts.isJsxText(c)&&c.text.includes('Lihat senarai PPS')))ppsButtons.push(n);ts.forEachChild(n,findPps);}findPps(portal);assert.equal(ppsButtons.length,1);
+ const ppsAction=ppsButtons[0].openingElement.attributes.properties.find(p=>p.name?.getText(portal)==='onClick').initializer.expression;
+ const taskChanges=[],taskContext={...context,setPage:v=>taskChanges.push(['page',v]),setTaskModule:v=>taskChanges.push(['tab',v]),setTaskTarget:()=>{},setShowIncompletePps:v=>taskChanges.push(['incomplete',v])};
+ const clickPps=ctx=>new Function('navigate','setShowIncompletePps',expression(ppsAction.getText(portal)))(makeNav(ctx),ctx.setShowIncompletePps);
+ clickPps(taskContext)();assert.deepEqual(taskChanges,[['page','tasks'],['tab','pss'],['incomplete',true]],'PPS alert must open the actual PPS board rather than My Tasks');
+ taskChanges.length=0;clickPps({...taskContext,dirty:true})();assert.deepEqual(taskChanges,[],'Cancelled navigation must not change PPS filters or tab');
+ assert(!portalText.includes('Ruang kerja sekolah'));assert(!portalText.includes('TIGA BAHAGIAN INSTRUMEN'),'The duplicate lower dashboard module cards are removed');
+ const ppsSource=fs.readFileSync('app/pps-board.tsx','utf8'),ppsAst=ts.createSourceFile('pps.tsx',ppsSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let visible;
+ function ppsWalk(n){if(ts.isVariableDeclaration(n)&&n.name.getText(ppsAst)==='visible')visible=n.initializer;ts.forEachChild(n,ppsWalk);}ppsWalk(ppsAst);
+ const pick=new Function('rows','subjectStandard','group','onlyIncomplete','gapAspects','query','members','people',expression(visible.getText(ppsAst)));
+ const ppsRows=[{module:'management',aspect:'1.1.1',title:'School direction',pssIds:[]},{module:'management',aspect:'3.3.1.1',title:'HEM tasks',pssIds:[]},{module:'achievement',aspect:'5.1.1',title:'Achievement',pssIds:[]}];
+ assert.deepEqual(pick(ppsRows,M.subjectStandard,'all',true,new Set(['3.3.1.1']),'',r=>r.pssIds,[]).map(r=>r.aspect),['3.3.1.1']);
+ assert.equal(pick(ppsRows,M.subjectStandard,'all',false,new Set(),' ',r=>r.pssIds,[]).length,3,'All-standard PPS view must show tasks across modules');
  const module=modules.find(n=>n.attributes.properties.some(p=>p.name?.getText(portal)==='initialGroup'));
  const view=module.attributes.properties.find(p=>p.name?.getText(portal)==='initialView').initializer.expression;
  assert.equal(new Function('page','managementTarget',expression(view.getText(portal)))('management','3.3'),'form','Group links must open forms instead of the generic management overview');

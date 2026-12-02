@@ -84,7 +84,7 @@ export class OfflineEngine{
  }
  async discardStrength(year:number,aspect:string){if(!this.snapshot)return;this.snapshot.strengthPending=this.strengthPending().filter(p=>p.year!==year||p.aspect!==aspect);await this.persist();this.emit();}
  managementPending(){return this.snapshot?.managementPending??[];}
- managementOverlay(bundle:ManagementBundle){const copy=structuredClone(bundle);for(const pending of this.managementPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&r.canEdit)r.data=structuredClone(pending.data);}return copy;}
+ managementOverlay(bundle:ManagementBundle){const copy=structuredClone(bundle);for(const pending of this.managementPending().filter(p=>p.year===bundle.year)){const r=copy.records.find(r=>r.aspect===pending.aspect);if(r&&(r.canEdit||r.canSupplement)){const data=structuredClone(pending.data);if(r.data.mode==='unit-actions')data.rows=r.data.rows?.map(row=>{const edit=data.rows?.find(item=>item.id===row.id);return edit&&(row.canEdit||row.canSupplement)?{...row,data:edit.data}:row;});r.data=data;}}return copy;}
  async rememberManagement(bundle:ManagementBundle){if(bundle.sessionId!==this.session.memberId)throw Error('Akaun berubah. Log masuk semula.');if(this.snapshot){this.snapshot.managementCache??={};this.snapshot.managementCache[String(bundle.year)]=structuredClone(bundle);await this.persist();}this.emit();return this.managementOverlay(bundle);}
  async managementCall(body:Record<string,unknown>):Promise<ManagementBundle>{
   const year=body.year;if(!validManagementYear(year))throw Error('Tahun tidak sah.');if(!this.snapshot&&this.connected())await this.load();
@@ -99,7 +99,7 @@ export class OfflineEngine{
   }
   if(!validManagementUnit(body.aspect))throw Error('Aspek tidak sah.');const data=cleanManagementData(body.aspect,body.data);
   if(!this.key){if(!this.connected())throw Error('Aktifkan draf offline semasa online sebelum menyimpan pada peranti.');return this.rememberManagement(await this.transport<ManagementBundle>('/api/management',{...body,data,mutationId:crypto.randomUUID()},this.session.memberId));}
-  if(!this.snapshot||this.snapshot.offlineUntil<=new Date().toISOString())throw Error('Tempoh offline tamat. Log masuk semula.');const cached=this.snapshot.managementCache?.[String(year)],r=cached?.records.find(r=>r.aspect===body.aspect);if(!r?.canEdit)throw Error('Aspek ini tidak boleh diedit dalam salinan peranti.');
+  if(!this.snapshot||this.snapshot.offlineUntil<=new Date().toISOString())throw Error('Tempoh offline tamat. Log masuk semula.');const cached=this.snapshot.managementCache?.[String(year)],r=cached?.records.find(r=>r.aspect===body.aspect);if(!(r?.canEdit||r?.canSupplement))throw Error('Aspek ini tidak boleh diedit dalam salinan peranti.');
   const old=this.managementPending().find(p=>p.year===year&&p.aspect===body.aspect),pending:PendingManagement={year,aspect:body.aspect,revision:old?.revision??Number(body.revision),data,mutationId:crypto.randomUUID()};this.snapshot.managementPending=[...this.managementPending().filter(p=>p.year!==year||p.aspect!==body.aspect),pending];await this.persist();this.emit();if(this.connected())await this.syncManagement();return this.managementOverlay(this.snapshot.managementCache![String(year)]);
  }
  async syncManagement(){if(this.managementSyncing)return this.managementSyncing;this.managementSyncing=this.flushManagement();try{await this.managementSyncing;}finally{this.managementSyncing=null;}}

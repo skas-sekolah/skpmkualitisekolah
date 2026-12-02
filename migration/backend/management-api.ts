@@ -6,9 +6,9 @@ function unitWriter(d:SchoolDoc,m:Row,row:NonNullable<ManagementRecord['data']['
 function permissions(d:SchoolDoc,m:Row,r:ManagementRecord){
  if(aggregateUnit(r.aspect)){
  const rows=r.data.rows??[],canAdmin=m.role==='admin',reviewer=isPGB(d,m),own=rows.filter(row=>unitWriter(d,m,row,r.year)),self=own.length>0||rows.some(row=>row.lastEditorId===m.id),canReview=reviewer&&!self&&r.status==='submitted';
- return {canAdmin,canRead:canAdmin||reviewer||canMonitorSchool(d,m)||own.length>0,canWrite:canAdmin||own.length>0,canEdit:canAdmin?rows.length===0||rows.some(row=>['draft','returned'].includes(row.status??'draft')):own.some(row=>['draft','returned'].includes(row.status??'draft')),canReview,canReopen:reviewer&&!self&&['submitted','verified'].includes(r.status)};
+ return {canAdmin,canRead:canAdmin||reviewer||canMonitorSchool(d,m)||own.length>0,canWrite:canAdmin||own.length>0,canEdit:canAdmin?rows.length===0||rows.some(row=>['draft','returned'].includes(row.status??'draft')):own.some(row=>['draft','returned'].includes(row.status??'draft')),canSupplement:rows.some(row=>(canAdmin||unitWriter(d,m,row,r.year))&&row.status==='submitted'),canReview,canReopen:reviewer&&!self&&['submitted','verified'].includes(r.status)};
  }
-const canAdmin=m.role==='admin',writer=[r.assigneeId,...(r.pssIds??[])].some(id=>eligiblePPSAssignee(d,id,r.year)&&assignedTo(d,id,m.id)),reviewer=isPGB(d,m);return {canAdmin,canRead:canAdmin||writer||reviewer||canMonitorSchool(d,m),canWrite:canAdmin||writer,canEdit:(canAdmin||writer)&&['draft','returned'].includes(r.status),canReopen:reviewer&&!writer&&(r as unknown as Row).lastEditorId!==m.id&&['submitted','verified'].includes(r.status),canReview:reviewer&&r.status==='submitted'&&!writer&&(r as unknown as Row).lastEditorId!==m.id};}
+const canAdmin=m.role==='admin',writer=[r.assigneeId,...(r.pssIds??[])].some(id=>eligiblePPSAssignee(d,id,r.year)&&assignedTo(d,id,m.id)),reviewer=isPGB(d,m);return {canAdmin,canRead:canAdmin||writer||reviewer||canMonitorSchool(d,m),canWrite:canAdmin||writer,canEdit:(canAdmin||writer)&&['draft','returned'].includes(r.status),canSupplement:(canAdmin||writer)&&r.status==='submitted',canReopen:reviewer&&!writer&&(r as unknown as Row).lastEditorId!==m.id&&['submitted','verified'].includes(r.status),canReview:reviewer&&r.status==='submitted'&&!writer&&(r as unknown as Row).lastEditorId!==m.id};}
 function record(d:Store,aspect:ManagementUnitId,year:number):ManagementRecord{const r=structuredClone(d.management?.[String(year)]?.[aspect]??emptyManagementRecord(aspect,year));r.data=unitActionData(aspect,r.data);if(aggregateUnit(aspect)){r.status=unitStatus(r);r.pssIds=[...new Set((r.data.rows??[]).flatMap(row=>row.memberIds??[]))];r.assigneeId=r.pssIds[0]??null;}return r;}
 export function scoringReport(d:SchoolDoc,year:number):SchoolReport{
  const teachers=new Map(d.teachers.filter(t=>rosterActive(t,year)||d.assessments.some(a=>a.teacherId===t.id&&a.year===year)).map(t=>[t.id,t]));
@@ -29,7 +29,7 @@ export function scoringReport(d:SchoolDoc,year:number):SchoolReport{
 export function managementView(d:SchoolDoc,m:Row,year:number):ManagementBundle{
  if(!d.members.some(x=>x.id===m.id&&x.active===1))fail('Akses akaun tidak aktif.',403);
  if(!validYear(year))fail('Pilih tahun antara 2020–2100.');
- return {year,isPGB:isPGB(d,m),records:MANAGEMENT_UNITS.map(a=>{const r=record(d,a.id,year),p=permissions(d,m,r),hasEntry=aggregateUnit(a.id)?(r.data.rows??[]).some(row=>scoreEntry(row.data)):scoreEntry(r.data);if(aggregateUnit(a.id)){r.data.rows=(r.data.rows??[]).filter(row=>p.canAdmin||isPGB(d,m)||canMonitorSchool(d,m)||unitWriter(d,m,row,year)).map(row=>({...row,canEdit:(p.canAdmin||unitWriter(d,m,row,year))&&['draft','returned'].includes(row.status??'draft')}));if(!p.canAdmin&&!isPGB(d,m)&&!canMonitorSchool(d,m)){r.data.notes='';r.data.evidence=[];r.data.scores={};r.data.actionEvidence={};r.feedback='';r.pssIds=(r.pssIds??[]).filter(id=>assignedTo(d,id,m.id));r.assigneeId=r.pssIds[0]??null;}}if(!p.canRead){r.data=emptyManagementRecord(a.id,year).data;r.feedback='';}if(m.role!=='admin'&&!isPGB(d,m)&&!canMonitorSchool(d,m)){r.pssIds=(r.pssIds??[]).filter(id=>assignedTo(d,id,m.id));r.assigneeId=r.pssIds[0]??null;r.reviewerId=null;}delete r.lastMutationId;delete r.lastMutationActor;return {...r,...p,hasEntry};}),people:assignmentPeople(d,year).filter(person=>m.role==='admin'||isPGB(d,m)||canMonitorSchool(d,m)||assignedTo(d,person.id,m.id)),school:{code:d.school.code,name:d.school.name},sessionId:m.id,...(m.role==='admin'?{report:scoringReport(d,year)}:{})};
+ return {year,isPGB:isPGB(d,m),records:MANAGEMENT_UNITS.map(a=>{const r=record(d,a.id,year),p=permissions(d,m,r),hasEntry=aggregateUnit(a.id)?(r.data.rows??[]).some(row=>scoreEntry(row.data)):scoreEntry(r.data);if(aggregateUnit(a.id)){r.data.rows=(r.data.rows??[]).filter(row=>p.canAdmin||isPGB(d,m)||canMonitorSchool(d,m)||unitWriter(d,m,row,year)).map(row=>({...row,canEdit:(p.canAdmin||unitWriter(d,m,row,year))&&['draft','returned'].includes(row.status??'draft'),canSupplement:(p.canAdmin||unitWriter(d,m,row,year))&&row.status==='submitted'}));if(!p.canAdmin&&!isPGB(d,m)&&!canMonitorSchool(d,m)){r.data.notes='';r.data.evidence=[];r.data.scores={};r.data.actionEvidence={};r.feedback='';r.pssIds=(r.pssIds??[]).filter(id=>assignedTo(d,id,m.id));r.assigneeId=r.pssIds[0]??null;}}if(!p.canRead){r.data=emptyManagementRecord(a.id,year).data;r.feedback='';}if(m.role!=='admin'&&!isPGB(d,m)&&!canMonitorSchool(d,m)){r.pssIds=(r.pssIds??[]).filter(id=>assignedTo(d,id,m.id));r.assigneeId=r.pssIds[0]??null;r.reviewerId=null;}delete r.lastMutationId;delete r.lastMutationActor;return {...r,...p,hasEntry};}),people:assignmentPeople(d,year).filter(person=>m.role==='admin'||isPGB(d,m)||canMonitorSchool(d,m)||assignedTo(d,person.id,m.id)),school:{code:d.school.code,name:d.school.name},sessionId:m.id,...(m.role==='admin'?{report:scoringReport(d,year)}:{})};
 }
 export function managementCommand(d:SchoolDoc,m:Row,b:Row):ManagementBundle{
  if(!d.members.some(x=>x.id===m.id&&x.active===1))fail('Akses akaun tidak aktif.',403);
@@ -66,10 +66,11 @@ export function managementCommand(d:SchoolDoc,m:Row,b:Row):ManagementBundle{
   if(b.assigneeId&&b.reviewerId&&assignmentIdentity(d,b.assigneeId)===assignmentIdentity(d,b.reviewerId))fail('Pengisi dan penyemak mesti orang yang berbeza.');
   const pss=b.pssIds??(b.assigneeId?[b.assigneeId]:[]);if(!Array.isArray(pss)||pss.length>50||new Set(pss.map((id:string)=>typeof id==='string'?assignmentIdentity(d,id):id)).size!==pss.length||pss.some((id:unknown)=>!eligiblePPSAssignee(d,id,b.year))||pss.some((id:string)=>b.reviewerId&&assignmentIdentity(d,id)===assignmentIdentity(d,b.reviewerId))||b.assigneeId&&!pss.includes(b.assigneeId))fail('Pilih PPS daripada senarai guru / AKP dan penyemak yang berbeza.');r.assigneeId=b.assigneeId;r.pssIds=pss;r.reviewerId=b.reviewerId;
  }else if(b.action==='save'){
-  if(!p.canEdit)fail('Borang telah dihantar atau disahkan. Minta penyemak membuka semula.',409);
+  if(!p.canEdit&&!p.canSupplement)fail('Borang telah disahkan. Minta PGB membuka semula.',409);
   if(typeof b.mutationId!=='string'||!/^[a-f0-9-]{16,80}$/i.test(b.mutationId))fail('Pengecam simpanan tidak sah.');
-  try{r.data=cleanManagementData(aspect,b.data);}catch(e){fail((e as Error).message);}
-  r.status='draft';r.feedback='';r.lastMutationId=b.mutationId;r.lastMutationActor=m.id;(r as unknown as Row).lastEditorId=m.id;
+  let clean;try{clean=cleanManagementData(aspect,b.data);}catch(e){fail((e as Error).message);}
+  r.data=p.canSupplement?supportData(aspect,r.data,clean!):clean!;
+  if(!p.canSupplement){r.status='draft';r.feedback='';}r.lastMutationId=b.mutationId;r.lastMutationActor=m.id;(r as unknown as Row).lastEditorId=m.id;
  }else if(b.action==='submit'){
   if(!p.canEdit)fail('Borang tidak berada dalam status draf.',409);
   if(!p.canAdmin&&(!r.assigneeId||!assignedMember(d,r.assigneeId)))fail('Admin perlu menetapkan pegawai penilai yang dipautkan kepada akaun aktif dahulu.');
@@ -87,6 +88,13 @@ export function managementCommand(d:SchoolDoc,m:Row,b:Row):ManagementBundle{
  store.management??={};store.management[String(year)]??={};store.management[String(year)][aspect]=r;
  audit(d,m,'management_'+b.action,aspect+':'+year,{status:before.status,revision:before.revision,assigneeId:before.assigneeId,pssIds:before.pssIds,reviewerId:before.reviewerId,...(b.action==='save'?{data:before.data}:{})},{status:r.status,revision:r.revision,assigneeId:r.assigneeId,pssIds:r.pssIds,reviewerId:r.reviewerId,...(b.action==='save'?{data:r.data}:{}),...(r.feedback?{feedback:r.feedback}:{})});
  return managementView(d,m,year);
+}
+
+// Submitted scores remain immutable. Only the supporting fields are replaced.
+function supportData(aspect:ManagementUnitId,current:ManagementRecord['data'],next:ManagementRecord['data']){
+ const prior=cleanManagementData(aspect,current);
+ if(next.mode!==prior.mode||JSON.stringify(next.scores)!==JSON.stringify(prior.scores)||JSON.stringify(next.rows)!==JSON.stringify(prior.rows))fail('Skor yang telah dihantar dikunci. Hanya rujukan, catatan dan evidens boleh dikemas kini.',409);
+ return {...current,notes:next.notes,evidence:next.evidence,actionEvidence:next.actionEvidence};
 }
 
 function unitStatus(r:ManagementRecord):ManagementRecord['status']{
@@ -130,7 +138,8 @@ function unitCommand(d:SchoolDoc,m:Row,b:Row):ManagementBundle{
    if(input.data?.mode&&input.data.mode!=='actions'||input.data?.rows?.length)fail('Setiap unit hanya menerima skor tindakan 0–4.');
    let data;try{data=cleanManagementData(aspect,input.data);}catch(e){fail((e as Error).message);}
    if(JSON.stringify(data)===JSON.stringify(cleanManagementData(aspect,row.data??emptyManagementData())))return row;
-   if(!['draft','returned'].includes(row.status??'draft'))fail('Unit telah dihantar atau disahkan.',409);
+   if(row.status==='submitted')return {...row,data:supportData(aspect,row.data??emptyManagementData(),data!),lastEditorId:m.id};
+   if(!['draft','returned'].includes(row.status??'draft'))fail('Unit telah disahkan. Minta PGB membuka semula.',409);
    return {...row,data:data!,status:'draft' as const,lastEditorId:m.id};
   });
   r.data.rows=next;r.lastMutationId=b.mutationId;r.lastMutationActor=m.id;
