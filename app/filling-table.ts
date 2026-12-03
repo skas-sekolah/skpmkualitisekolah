@@ -1,9 +1,18 @@
-import type {FillingRow} from '../migration/backend/filling-status-types';
+import type {FillingRow,FillingTab} from '../migration/backend/filling-status-types';
 export type FillingColumn='aspect'|'unit'|'pps'|'state'|'evidence'|'filled'|'updatedAt';
 export type ScoreFilter='all'|'empty'|'partial'|'full'|'unconfigured';
 export type FillingFilters={query:string;state:string;evidence:string;units:string[];aspects:string[];pps:string[];score:ScoreFilter};
 export type FillingSort={column:FillingColumn;direction:'asc'|'desc'}|null;
 export const unitLabel=(r:FillingRow)=>r.unit||r.title;
+// Management summaries combine many separately assigned units. Monitoring uses
+// the original unit rows so one PPS never inherits another unit's completion.
+export function fillingRowsForTab(rows:readonly FillingRow[],tab:FillingTab):FillingRow[]{
+ const direct=rows.filter(r=>r.tab===tab);
+ if(tab!=='management')return direct;
+ const byAspect=new Map<string,FillingRow[]>();
+ for(const row of rows){if(row.tab==='management')continue;const group=byAspect.get(row.aspect)??[];group.push(row);byAspect.set(row.aspect,group);}
+ return direct.flatMap(row=>byAspect.get(row.aspect)??[row]);
+}
 export function filterFillingRows(rows:FillingRow[],f:FillingFilters,sort:FillingSort){
  const search=f.query.trim().toLocaleLowerCase('ms-MY'),rank={empty:0,working:1,done:2};
  const selected=rows.filter(r=>(f.state==='all'||r.state===f.state)&&(f.evidence==='all'||String(r.evidence)===f.evidence)&&(!f.units.length||f.units.includes(unitLabel(r)))&&(!f.aspects.length||f.aspects.includes(r.aspect))&&(!f.pps.length||r.pps.some(name=>f.pps.includes(name)))&&[r.aspect,r.title,r.unit,...r.pps].join(' ').toLocaleLowerCase('ms-MY').includes(search)&&(f.score==='all'||f.score==='empty'&&r.expected>0&&r.filled===0||f.score==='partial'&&r.expected>0&&r.filled>0&&r.filled<r.expected||f.score==='full'&&r.expected>0&&r.filled>=r.expected||f.score==='unconfigured'&&r.expected===0));
