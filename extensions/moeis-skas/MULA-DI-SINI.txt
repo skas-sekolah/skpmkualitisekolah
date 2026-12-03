@@ -29,9 +29,30 @@ Kemudian buka borang guru, Semak borang semasa, tandakan pengesahan dan Isi
 subaspek semasa. Semak dan Simpan dalam MOEIS. Ulang untuk 8 subaspek.
 Jika guru tidak ada dalam halaman senarai yang disemak, semak halaman senarainya.
 
-MOEIS → SK@S
-Fungsi kutipan automatik 0.4.1 dikekalkan dalam tab berasingan. Hasil boleh
- dimuat turun sebagai CSV atau dihantar ke pratonton SK@S sebelum Simpan.
+MOEIS → SK@S — KENDIRI, PENCERAPAN 1 DAN PENCERAPAN 2
+1. Dalam MOEIS, buka Standard 4 dan pilih tahun yang betul.
+2. Pilih satu sesi: Kendiri / Pencerapan Pertama / Pencerapan Kedua.
+   Buka Senarai Guru bagi sesi itu.
+3. Buka extension dan pilih tab MOEIS → SK@S.
+   Isi kod sekolah serta tahun. Tekan Ambil skor automatik.
+4. Kekalkan tab MOEIS pada halaman sumber. Popup boleh ditutup semasa kutipan.
+5. Dalam SK@S, buka Muat Naik dan Muat Turun → Muat Naik.
+6. Selepas kutipan, tekan Hantar ke pratonton SK@S dalam extension.
+   Atau pilih Fail CSV → Muat turun CSV item, kemudian pilih CSV itu di SK@S.
+7. Setiap kelompok maksimum 50 penilaian. Semak nama guru, sesi, sekolah,
+   tahun dan 38 skor, tandakan pengesahan lalu Simpan sebagai draf.
+8. Simpan kelompok semasa sebelum menghantar kelompok seterusnya.
+9. Simpan semua CSV sesi semasa sebelum mula mengutip sesi berikutnya.
+   Ulang bagi ketiga-tiga sesi.
+10. Bandingkan seorang guru dengan MOEIS dahulu. Bacaan pada sesi MOEIS
+    sebenar belum disahkan. Skor sifar dikekalkan; skor kosong tidak diisi
+    secara automatik. Laporan jumlah/peratus tidak boleh dipecahkan semula
+    menjadi 38 skor item.
+
+JSON wajaran A1–A9 digunakan pada bahagian Kekuatan Kami.
+Untuk Standard 4, gunakan hantaran pratonton atau CSV item daripada extension.
+Rekod import disimpan sebagai draf; import tidak menghantar atau mengesahkan
+penilaian. Skor yang telah dihantar/disahkan perlu dibuka semula sebelum diganti.
 
 HAD YANG PERLU DIKETAHUI
 - Pengisian balik memerlukan padanan medan dan semakan pengguna.
