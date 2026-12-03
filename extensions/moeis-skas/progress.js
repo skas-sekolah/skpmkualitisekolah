@@ -5,7 +5,7 @@ function view(s,now=Date.now()){
  const elapsed=s?.startedAt?Math.max(0,(s.finishedAt||now)-s.startedAt):0,listing=!!s?.running&&(s.phase==='listing'||!total);
  const part=s?.phase==='reading'?Math.min(8,Math.max(0,Number(s.subaspects)||0))/8:0,work=Math.min(total,processed+part);
  const percent=listing?null:!s?0:s.phase==='done'?100:total?Math.min(s.running?99:100,Math.floor(work/total*100)):0;
- let title=!s?'Belum bermula':listing?'Menyemak senarai guru…':s.running?'Sedang mengambil skor…':s.phase==='done'?(records?'SIAP — CSV boleh dimuat turun':'Selesai — tiada rekod boleh dieksport'):s.phase==='stopped'?'Dihentikan — hasil yang siap dikekalkan':s.failed?'Bacaan terhenti — semak amaran':records?'CSV boleh dimuat turun':'Belum bermula';
+ let title=!s?'Belum bermula':listing?'Menyemak senarai guru…':s.running?'Sedang mengambil skor…':s.phase==='done'?(records?'SIAP — CSV boleh dimuat turun':'Selesai — tiada rekod boleh dieksport'):s.phase==='paused'?'Kelompok dijeda — sambung baki guru':s.phase==='stopped'?'Dihentikan — hasil yang siap dikekalkan':s.failed?'Bacaan terhenti — semak amaran':records?'CSV boleh dimuat turun':'Belum bermula';
  const stale=!!s?.running&&!!s.updatedAt&&now-s.updatedAt>30000;
  if(stale)title='Menunggu respons MOEIS…';
  const eta=s?.running&&!listing&&!stale&&processed>=1&&work>0&&elapsed>0?'Anggaran berbaki: '+duration(elapsed/work*(total-work)):s?.running?'Anggaran masa belum tersedia':'';
