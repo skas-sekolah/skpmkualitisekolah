@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';import ts from 'typescript';
 const text=fs.readFileSync('app/filling-table.ts','utf8'),code=ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {filterFillingRows}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {filterFillingRows,fillingRowsForTab}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const base={id:'',tab:'subjects',aspect:'3.1.2.1',title:'Pelaksanaan mata pelajaran',unit:'',pps:[],state:'empty',evidence:false,filled:0,expected:6,updatedAt:null,workflow:'draft'};
 const rows=[{...base,id:'bm',unit:'BAHASA MELAYU',pps:['Guru A']},{...base,id:'math',unit:'MATEMATIK',pps:['Guru B'],state:'working',evidence:true,filled:6,updatedAt:'2026-11-22T01:00:00Z'},{...base,id:'bi',unit:'BAHASA INGGERIS',pps:['Guru C'],state:'done',evidence:true,filled:6,updatedAt:'2026-11-21T01:00:00Z'},{...base,id:'part',unit:'SAINS',pps:['Guru B','Guru D'],state:'working',filled:2},{...base,id:'unconfigured',tab:'management',aspect:'1.1.1',unit:'',title:'Kepimpinan',expected:0}];
 const all={query:'',state:'all',evidence:'all',units:[],aspects:[],pps:[],score:'all'};
@@ -32,3 +32,30 @@ assert.deepEqual(ids({}, {column:'aspect',direction:'asc'},numbered),['two','ten
 assert.deepEqual(rows,before,'Filtering and sorting never mutate server rows or source ordering');
 const ui=fs.readFileSync('app/filling-status.tsx','utf8');assert.ok(ui.includes('aria-sort='));assert.ok(ui.includes('onClick={()=>setSort(previous=>'));assert.ok(!ui.includes('filling-column-panel'));assert.ok(!ui.includes('Tapis / Susun'));assert.ok(!ui.includes('aria-expanded='));assert.ok(ui.includes('...shown.map(r=>'));
 console.log('PASS header filters: multi-unit/PPS choices, combined filters/search, exact states/evidence, full/partial/empty/0-of-0 distinction, numeric/stable/date sorts, source immutability and export uses displayed rows');
+
+// The management tab must use each unit's own scores, evidence and assignees,
+// even if the server also supplies a completed whole-aspect summary.
+const summary={...base,id:'3.1.2.1',tab:'management',pps:['Guru A','Guru B','Guru C'],state:'done',evidence:true,filled:3,expected:3};
+const leadership={...base,id:'lead',tab:'management',aspect:'1.1.1',title:'Hala tuju',pps:['PGB']};
+const shared={...base,id:'shared-club',tab:'clubs',aspect:'3.2.2.1',unit:'KELAB STEM',pps:['Guru B','Guru D'],state:'working',filled:2};
+const clubSummary={...summary,id:'3.2.2.1',aspect:'3.2.2.1',pps:['Guru B','Guru D'],filled:1,expected:1};
+const s4={...base,id:'standard4',tab:'management',aspect:'4',title:'Standard 4',pps:['Semua guru'],filled:1,expected:6};
+const server=[leadership,summary,...rows.slice(0,3),clubSummary,shared,s4],snapshot=structuredClone(server);
+const individual=fillingRowsForTab(server,'management');
+assert.deepEqual(individual.map(r=>r.id),['lead','bm','math','bi','shared-club','standard4']);
+assert.equal(individual.find(r=>r.id==='bm').state,'empty');
+assert.equal(individual.find(r=>r.id==='bm').evidence,false);
+assert.deepEqual(individual.find(r=>r.id==='bm').pps,['Guru A']);
+assert.equal(individual.find(r=>r.id==='math').filled,6);
+assert.equal(individual.find(r=>r.id==='math').expected,6,'Show item completion for this unit, not completed units in the aspect');
+assert.equal(individual.find(r=>r.id==='math').state,'working','A submitted aggregate never marks this draft complete');
+assert.equal(individual.filter(r=>r.id==='shared-club').length,1,'Joint assignees share one record; never duplicate completion per person');
+assert.deepEqual(ids({pps:['Guru B']},null,individual),['math','shared-club']);
+assert.deepEqual(ids({pps:['Guru A']},null,individual),['bm']);
+assert.deepEqual(ids({pps:['Guru B'],state:'done'},null,individual),[]);
+assert.deepEqual(fillingRowsForTab(server,'subjects').map(r=>r.id),['bm','math','bi']);
+assert.deepEqual(fillingRowsForTab(server,'clubs').map(r=>r.id),['shared-club']);
+assert.deepEqual(fillingRowsForTab([summary],'management'),[summary],'Keep a legacy/unconfigured summary if it has no individual rows');
+assert.strictEqual(individual.at(-1),s4,'Keep the Standard 4 privacy-preserving summary intact');
+assert.deepEqual(server,snapshot,'Monitoring never changes scores, assignments or input rows');
+console.log('PASS individual PPS monitoring: management summaries replaced by real unit rows, own state/evidence/PPS/item counts retained, joint records counted once, PPS filtering and source privacy preserved');
