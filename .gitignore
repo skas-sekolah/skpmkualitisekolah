@@ -2,3 +2,5 @@ node_modules/
 migration/dist/
 .env*
 *.tsbuildinfo
+
+/public/templates/SKAS-MOEIS-Standard4.zip
