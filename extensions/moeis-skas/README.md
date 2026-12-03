@@ -1,6 +1,14 @@
-# SK@S ↔ MOEIS · 0.5.0
+# SK@S ↔ MOEIS · 0.6.0
 
-Kemas kini dua hala untuk empat modul. Baca **MULA-DI-SINI.txt** dan bahagian 0.5.0 di bawah dahulu. Nota versi 0.4.1 menerangkan bahagian kutipan yang dikekalkan.
+## Pembaikan kutipan Standard 4 yang terlalu lama
+- Dua permintaan GET serentak bagi guru semasa, maksimum lapan subaspek lengkap. URL dengan susunan parameter berbeza dinormalkan supaya tidak dibaca berulang.
+- Had masa meliputi respons dan isi halaman: 20 saat setiap permintaan, 90 saat setiap guru. Hentikan membatalkan permintaan aktif; ia tidak perlu menunggu respons MOEIS tamat.
+- Lalai 20 guru setiap kelompok; pilih 50 atau semua jika perlu. Tekan **Sambung kutipan** untuk meneruskan baki guru tanpa mengulang rekod lengkap. Guru gagal yang telah dilangkau kekal dalam senarai amaran; sambungan tidak mengulangnya secara automatik.
+- Tiga guru mengalami had masa berturut-turut menyebabkan kutipan dijeda. Semua rekod lengkap dikekalkan, dan CSV/amaran boleh dimuat turun ketika kutipan masih berjalan.
+- Checkpoint memerlukan halaman senarai asal serta sekolah/tahun/sesi yang sama. Ia berada dalam sesi extension dan boleh hilang apabila extension dimuat semula; eksport CSV sebelum menukar versi.
+- Rekod separuh tidak dieksport. Nama / sesi bercanggah, sesi login tamat, semua skor kosong dan pautan tidak selamat masih ditolak. Tiada perubahan pada skor MOEIS atau hak import SK@S.
+
+Ujian automatik meliputi permintaan yang tidak pernah selesai (termasuk isi respons), pembatalan, sambungan checkpoint, kelompok 20 guru, had dua permintaan serentak, skor sifar/kosong dan eksport CSV semasa kutipan. **Kelajuan serta bacaan pada sesi MOEIS sebenar belum disahkan; tiada masa siap tertentu dijamin.**
 
 # SK@S ↔ MOEIS — versi 0.4.1
 
@@ -13,7 +21,7 @@ Kemas kini dua hala untuk empat modul. Baca **MULA-DI-SINI.txt** dan bahagian 0.
 - Apabila tamat, bar bertukar hijau dan memaparkan SIAP — CSV boleh dimuat turun. Cikgu masih perlu menekan butang Muat turun CSV item.
 - Senarai amaran dipendekkan dalam bahagian yang boleh dikembangkan.
 
-**Jika versi lama masih mengutip data, biarkan selesai dan simpan CSV dahulu sebelum menukar versi.** Memuat semula extension/tab semasa bacaan boleh menghilangkan hasil sementara.
+**Sebelum menukar versi, cuba hentikan kutipan lama dan simpan CSV yang tersedia.** Memuat semula extension/tab semasa bacaan boleh menghilangkan hasil sementara.
 
 ## Tujuan
 Membaca **38 skor item 0–4** daripada lapan subaspek borang Standard 4 MOEIS, bukan menukarkan peratus dalam laporan Excel kepada skor item.
@@ -23,16 +31,16 @@ Membaca **38 skor item 0–4** daripada lapan subaspek borang Standard 4 MOEIS, 
 2. Buka `chrome://extensions` pada Chrome komputer dan hidupkan **Developer mode**.
 3. Jika extension lama masih diperlukan untuk hasil kutipan yang belum dieksport, simpan hasil dahulu. Kemudian nyahaktifkan versi lama untuk mengelakkan tertukar popup.
 4. Tekan **Load unpacked** dan pilih folder yang mengandungi **manifest.json**. Jangan pilih ZIP atau folder induk yang salah.
-5. Semak versi **0.4.1**. Pin extension melalui ikon Extensions. Muat semula tab MOEIS sebelum memulakan bacaan baharu.
+5. Semak versi **0.6.0**. Pin extension melalui ikon Extensions. Muat semula tab MOEIS sebelum memulakan bacaan baharu.
 6. Selepas versi baharu dipasang, versi lama boleh dibuang. Jangan buang sebelum menyimpan hasil sementara yang diperlukan.
 
 ## Cara paling mudah: MOEIS → CSV → SK@S
 1. Log masuk MOEIS sendiri. Buka **Standard 4 → tahun yang betul → satu sesi → Senarai Guru**.
 2. Buka extension, isi **kod sekolah dan tahun yang sama**. Tekan **Ambil skor automatik**.
-3. Kekalkan tab MOEIS terbuka. Popup boleh ditutup dan dibuka semula untuk melihat kemajuan. Jangan bertukar halaman/tab MOEIS sumber semasa bacaan. Bacaan banyak guru memerlukan masa kerana setiap borang dibaca satu demi satu.
-4. Selepas selesai atau dihentikan, pilih **Fail CSV** dan tekan **Muat turun CSV item**. Setiap fail maksimum 50 penilaian; jika 132 rekod berjaya dibaca, terdapat tiga fail. Muat turun setiap fail yang disenaraikan.
+3. Kekalkan tab MOEIS terbuka. Popup boleh ditutup dan dibuka semula untuk melihat kemajuan. Jangan bertukar halaman/tab MOEIS sumber semasa bacaan. Setiap guru mempunyai lapan subaspek; dua halaman dibaca serentak, dengan jeda kelompok 20 guru secara lalai.
+4. Semasa berjalan, selepas kelompok dijeda atau selepas selesai, pilih **Fail CSV** dan tekan **Muat turun CSV item**. Setiap fail maksimum 50 penilaian; jika 132 rekod berjaya dibaca, terdapat tiga fail. Muat turun setiap fail yang disenaraikan.
 5. Di SK@S dengan akaun Admin/Superadmin, buka **Pengurusan Admin → Muat Naik dan Muat Turun SK@S**. Pilih sekolah dan tahun yang betul.
-6. Pilih **satu fail CSV**. Semak padanan guru, sesi dan skor dalam pratonton, tandakan pengesahan, kemudian tekan **Simpan sebagai draf**. Ulang fail berikutnya selepas kelompok terdahulu selesai disimpan/dikosongkan. Hanya sesi yang dibenarkan oleh penugasan akaun boleh disimpan. Rekod dihantar/disahkan dikekalkan terkunci.
+6. Pilih **satu fail CSV**. Semak padanan guru, sesi dan skor dalam pratonton, tandakan pengesahan, kemudian tekan **Simpan sebagai draf**. Ulang fail berikutnya selepas kelompok terdahulu selesai disimpan/dikosongkan. Admin/Superadmin boleh mengimport ketiga-tiga sesi sebagai draf; hak mengedit pencerapan biasa kekal mengikut penugasan. Rekod dihantar/disahkan dikekalkan terkunci.
 7. Kembali ke MOEIS, pilih sesi berikutnya dan ulang. Simpan semua CSV sesi terdahulu sebelum memulakan kutipan baharu.
 
 CSV merangkumi semua guru yang berjaya dibaca. Kategori guru dipadankan oleh SK@S; penapis kategori dalam popup digunakan bagi hantaran terus sahaja.

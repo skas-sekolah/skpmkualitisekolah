@@ -16,3 +16,6 @@ test('popup binds progress bar and completion message to stored collector state'
  const c=vm.createContext({document:{getElementById:node},chrome:{storage:{session:{get:async()=>({auto:state})}}},setInterval:f=>refresh=f});vm.runInContext(source,c);vm.runInContext(fs.readFileSync(__dirname+'/../auto-popup.js','utf8'),c);await refresh();await new Promise(r=>setImmediate(r));assert.equal(node('autoMeter').value,undefined);assert.equal(node('autoReady').hidden,true);
  state={running:false,phase:'done',total:2,processed:2,records:[{},{}],errors:[]};await refresh();await new Promise(r=>setImmediate(r));assert.equal(node('autoMeter').value,100);assert.equal(node('autoReady').hidden,false);assert.equal(node('autoDownload').disabled,false);assert.match(node('autoProgressTitle').textContent,/SIAP/);
 });
+test('a paused batch shows actual overall progress and can offer completed CSV records',()=>{
+ const p=P.view({phase:'paused',running:false,total:131,processed:20,records:Array(18).fill({}),errors:['timeout']});assert.equal(p.percent,15);assert.equal(p.ready,true);assert.match(p.title,/Kelompok dijeda/);assert.match(p.detail,/20 \/ 131/);
+});

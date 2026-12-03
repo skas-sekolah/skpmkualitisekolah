@@ -1,11 +1,11 @@
-SK@S ↔ MOEIS 0.5.0
+SK@S ↔ MOEIS 0.6.0
 
 PASANG / KEMAS KINI (Chrome komputer)
 1. Ekstrak ZIP ini. Cari folder yang mempunyai fail manifest.json.
 2. Buka chrome://extensions dan hidupkan Developer mode.
 3. Jika menggantikan folder extension lama, pilih folder baharu melalui Load unpacked.
    Jika menggunakan folder lama yang sama, gantikan fail dan tekan Reload.
-4. Semak versi 0.5.0 dan pin ikon extension.
+4. Semak versi 0.6.0 dan pin ikon extension.
 5. Simpan hasil kutipan/CSV versi lama sebelum menukar folder atau reload.
 
 SK@S → MOEIS — EMPAT MODUL
@@ -34,8 +34,12 @@ MOEIS → SK@S — KENDIRI, PENCERAPAN 1 DAN PENCERAPAN 2
 2. Pilih satu sesi: Kendiri / Pencerapan Pertama / Pencerapan Kedua.
    Buka Senarai Guru bagi sesi itu.
 3. Buka extension dan pilih tab MOEIS → SK@S.
-   Isi kod sekolah serta tahun. Tekan Ambil skor automatik.
-4. Kekalkan tab MOEIS pada halaman sumber. Popup boleh ditutup semasa kutipan.
+   Isi kod sekolah serta tahun. Pilih 20 guru setiap kelompok, kemudian Ambil skor automatik.
+4. Kekalkan tab MOEIS asal terbuka dan elakkan komputer tidur. Popup boleh ditutup.
+   Selepas kelompok dijeda, muat turun CSV atau tekan Sambung kutipan bagi baki guru.
+   Hentikan kutipan membatalkan permintaan semasa; Sambung mengulang guru yang
+   sedang dibaca sahaja dan mengekalkan rekod lengkap terdahulu.
+   CSV rekod lengkap juga boleh dimuat turun ketika kutipan sedang berjalan.
 5. Dalam SK@S, buka Muat Naik dan Muat Turun → Muat Naik.
 6. Selepas kutipan, tekan Hantar ke pratonton SK@S dalam extension.
    Atau pilih Fail CSV → Muat turun CSV item, kemudian pilih CSV itu di SK@S.
@@ -53,6 +57,17 @@ JSON wajaran A1–A9 digunakan pada bahagian Kekuatan Kami.
 Untuk Standard 4, gunakan hantaran pratonton atau CSV item daripada extension.
 Rekod import disimpan sebagai draf; import tidak menghantar atau mengesahkan
 penilaian. Skor yang telah dihantar/disahkan perlu dibuka semula sebelum diganti.
+
+PEMBAIKAN 0.6.0
+- Maksimum dua permintaan GET serentak; berhenti apabila lapan subaspek lengkap.
+- Had 20 saat setiap respons dan 90 saat setiap guru; rekod separuh tidak dieksport.
+- Jeda selepas tiga guru berturut-turut mengalami had masa. Semak senarai amaran.
+- Sambung kutipan meliputi guru belum diperiksa; guru gagal yang telah dilangkau
+  kekal dalam amaran dan perlu disemak berasingan.
+- Tiada pautan skor: semak pendaftaran / pengisian guru tersebut dalam MOEIS.
+- Sambungan checkpoint memerlukan tab/halaman, tahun, sesi dan sekolah yang sama.
+- Checkpoint berada dalam sesi extension; simpan CSV sebelum reload/menaik taraf.
+- Kelajuan sebenar bergantung pada MOEIS; tiada masa siap tertentu dijamin.
 
 HAD YANG PERLU DIKETAHUI
 - Pengisian balik memerlukan padanan medan dan semakan pengguna.
