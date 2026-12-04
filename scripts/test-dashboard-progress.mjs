@@ -34,13 +34,14 @@ async function run(){
  const html=renderToStaticMarkup(element);
  const compact=renderToStaticMarkup(P.default({...props,compact:true}));
  assert(!compact.includes('data-progress-standard='),'Dashboard must not render individual aspect/unit/teacher tiles');
+ for(const schoolWide of [true,false]){const overview=renderToStaticMarkup(P.default({...props,compact:true,schoolWide}));for(const title of ['Status pengisian sekolah','Status tugasan anda','Buka halaman Status Pengisian'])assert(!overview.includes(title),'Dashboard must not restore the removed status heading or its link: '+title);}
+ assert(html.includes('Status pengisian sekolah'),'Detailed status page retains its own heading');
  for(const label of ['Kekuatan Kami','Pengurusan Kami','Pencapaian Kami','Standard 4','3 / 6 penilaian'])assert(compact.includes(label),label);
  const compactActions=[],compactElements=[];
- const compactElement=P.default({...props,compact:true,onOpen:(...v)=>compactActions.push(v),onStandard4:()=>compactActions.push(['standard4']),onStatus:()=>compactActions.push(['status'])});
+ const compactElement=P.default({...props,compact:true,onOpen:(...v)=>compactActions.push(v),onStandard4:()=>compactActions.push(['standard4'])});
  function compactVisit(n){if(!n||typeof n!=='object')return;if(Array.isArray(n)){n.forEach(compactVisit);return;}compactElements.push(n);compactVisit(n.props?.children);}compactVisit(compactElement);
  for(const id of ['strength','management','achievement','standard4'])compactElements.find(n=>n.type==='button'&&n.props['data-progress-overview']===id).props.onClick();
- compactElements.find(n=>n.type==='button'&&n.props['aria-label']==='Buka halaman Status Pengisian').props.onClick();
- assert.deepEqual(compactActions,[['strength'],['management'],['achievement'],['standard4'],['status']],'Every compact module card and the Status heading must navigate');
+ assert.deepEqual(compactActions,[['strength'],['management'],['achievement'],['standard4']],'All four compact module cards must navigate');
 
  assert(html.includes('data-progress-standard="A3"'),'Status Pengisian retains detailed aspects');
  for(const label of ['Kemajuan Kekuatan Kami','Kemajuan Pengurusan Kami','Kemajuan Pencapaian Kami','Kemajuan Standard 4','50%','3 / 6 penilaian'])assert(html.includes(label),label);
