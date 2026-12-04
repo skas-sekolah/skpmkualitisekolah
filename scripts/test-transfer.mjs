@@ -77,3 +77,37 @@ for(const actor of ['admin','owner']){
  const before=structuredClone(doc);assert.throws(()=>API.transferImport(doc,doc.members[1],{year:2026,epoch:'test-epoch',schoolCode:doc.school.code,rows}),e=>e.status===403);assert.deepEqual(doc,before);
 }
 console.log('PASS Admin/Superadmin import both observation sessions: assignments unchanged, ordinary editing restricted, untrusted bypass rejected, draft-only records, original evaluator/evidence preserved and submitted/verified locks retained.');
+
+// One explicit batch approval authorizes only selected valid rows, including
+// draft replacement. Existing server-side locks and revision checks still apply.
+{
+ const doc=fixture(),secondTeacher={...teacher,id:'teacher-two',name:'GURU DUA'},thirdTeacher={...teacher,id:'teacher-three',name:'GURU TIGA'};
+ doc.teachers=[teacher,secondTeacher,thirdTeacher];doc.pdpc={version:2,epoch:'test-epoch',revision:0,assignments:{}};const actor=doc.members[0];
+ const initial={...record,schoolCode:doc.school.code};
+ API.transferImport(doc,actor,{year:2026,epoch:'test-epoch',schoolCode:doc.school.code,rows:[{...initial,revision:0,replace:false},{...initial,teacherId:thirdTeacher.id,teacherName:thirdTeacher.name,revision:0,replace:false}]});
+ const first=doc.assessments.find(a=>a.teacherId===teacher.id);first.notes='CATATAN DIKEKALKAN';first.evidence=['https://example.test/keep'];
+ const thirdBefore=structuredClone(doc.assessments.find(a=>a.teacherId===thirdTeacher.id));
+ const view=API.transferView(doc,actor,2026);
+ const changed={...initial,scores:Array(38).fill(0)},newRecord={...initial,teacherId:secondTeacher.id,teacherName:secondTeacher.name};
+ const selected=[{...M.previewTransfer(changed,view,'draft.csv'),selected:true},{...M.previewTransfer(newRecord,view,'new.csv'),selected:true}];
+ const excluded={...M.previewTransfer({...initial,teacherId:thirdTeacher.id,teacherName:thirdTeacher.name},view,'excluded.csv'),selected:false};
+ const invalid={...M.previewTransfer({...initial,teacherId:'not-found'},view,'invalid.csv'),selected:false};
+ const previews=[...selected,excluded,invalid],before=structuredClone(previews);
+ assert.throws(()=>M.transferImportRows(previews,false),/Sahkan/,'No overwrite permission before batch approval');
+ assert.throws(()=>M.transferImportRows([],true),/1 hingga 50/);
+ assert.throws(()=>M.transferImportRows([...selected,selected[0]],true),/lebih daripada sekali/);
+ assert.throws(()=>M.transferImportRows([{...invalid,selected:true}],true),/Selesaikan ralat/);
+ assert.throws(()=>M.transferImportRows(Array(51).fill(selected[0]),true),/50/);
+ const approved=M.transferImportRows(previews,true);
+ assert.deepEqual(approved.map(r=>({id:r.teacherId,replace:r.replace,revision:r.revision})),[{id:teacher.id,replace:true,revision:first.revision},{id:secondTeacher.id,replace:false,revision:0}]);
+ assert.deepEqual(previews,before,'Approval never modifies the preview, selection or input scores');
+ assert.equal(API.transferImport(doc,actor,{year:2026,epoch:'test-epoch',schoolCode:doc.school.code,rows:approved}).saved,2);
+ const updated=doc.assessments.find(a=>a.teacherId===teacher.id);assert.deepEqual(updated.scores,changed.scores);assert.equal(updated.status,'draft');assert.equal(updated.notes,'CATATAN DIKEKALKAN');assert.deepEqual(updated.evidence,['https://example.test/keep']);
+ assert.deepEqual(doc.assessments.find(a=>a.teacherId===thirdTeacher.id),thirdBefore,'Unselected draft remains untouched');
+ for(const status of ['submitted','verified']){
+  updated.status='draft';const currentView=API.transferView(doc,actor,2026),ready=[{...M.previewTransfer(changed,currentView,'ready.csv'),selected:true}];const approved=M.transferImportRows(ready,true);updated.status=status;
+  const unchanged=structuredClone(doc);assert.throws(()=>API.transferImport(doc,actor,{year:2026,epoch:'test-epoch',schoolCode:doc.school.code,rows:approved}),e=>e.status===409);assert.deepEqual(doc,unchanged,'Batch approval cannot replace a record locked after preview');
+  assert.throws(()=>M.transferImportRows([{...M.previewTransfer(changed,API.transferView(doc,actor,2026),'locked.csv'),selected:true}],true),/Selesaikan ralat/);
+ }
+}
+console.log('PASS single batch approval: explicit consent required; selected new/existing rows only; invalid/duplicate/oversized batches rejected; draft replacement preserves notes/evidence and existing locks remain enforced');

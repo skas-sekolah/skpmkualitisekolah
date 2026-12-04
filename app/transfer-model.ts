@@ -1,7 +1,7 @@
 import {rubric,stages,stageNames,normalized,type Stage,type TeacherType} from './scoring';
 export type TransferRecord={teacherId:string;teacherName:string;schoolCode:string;year:number;stage:Stage|'';type:TeacherType|'';scores:(number|null)[];date:string;subject:string;classroom:string};
 export type TransferBundle={moeisStrength?:import('../migration/backend/strength-model').MoeisStrengthSnapshot[];moeisStrengthRevision?:number;school:{id:string;code:string;name:string};year:number;epoch:string;teachers:{id:string;name:string;type:TeacherType;canImport:Stage[]}[];assessments:import('./scoring').Assessment[]};
-export type TransferPreview={file:string;record:TransferRecord;errors:string[];warnings:string[];existingRevision:number;existingId:string;replace:boolean;selected:boolean};
+export type TransferPreview={file:string;record:TransferRecord;errors:string[];warnings:string[];existingRevision:number;existingId:string;selected:boolean};
 export const TRANSFER_ITEMS=rubric.perdana.groups.flatMap(g=>g.items.map((_,i)=>({code:g.code,item:String.fromCharCode(97+i)})));
 export function cleanStage(value:string):Stage|''{const v=normalized(value).replace(/[_-]+/g,' ');return /^(KENDIRI|PENILAIAN KENDIRI)$/.test(v)?'kendiri':/^(PERTAMA|PENCERAPAN 1|PENCERAPAN PERTAMA|CERAPAN 1)$/.test(v)?'pertama':/^(KEDUA|PENCERAPAN 2|PENCERAPAN KEDUA|CERAPAN 2)$/.test(v)?'kedua':'';}
 export const emptyTransfer=():TransferRecord=>({teacherId:'',teacherName:'',schoolCode:'',year:0,stage:'',type:'',scores:Array(38).fill(null),date:'',subject:'',classroom:''});
@@ -49,9 +49,22 @@ export function previewTransfer(record:TransferRecord,b:TransferBundle,file:stri
  const previous=b.assessments.find(a=>a.teacherId===r.teacherId&&a.year===b.year&&a.stage===r.stage&&(!b.epoch||a.epoch===b.epoch));
  if(previous&&previous.status!=='draft')errors.push('Rekod sudah dihantar / disahkan dan dikunci.');
  if(previous?.localPending)errors.push('Terdapat draf peranti belum diselaraskan. Selaraskan dahulu.');
- if(previous)warnings.push('Draf sedia ada ditemui. Penggantian 38 skor memerlukan pengesahan; ulasan dan evidens dikekalkan.');
+ if(previous)warnings.push('Draf sedia ada ditemui. Skor diganti selepas pengesahan kelompok; ulasan dan evidens dikekalkan.');
  r.year=r.year||b.year;r.schoolCode=r.schoolCode||b.school.code;if(t){r.type=r.type||t.type;r.teacherName=r.teacherName||t.name;}
- return {file,record:r,errors:[...new Set(errors)],warnings,existingRevision:previous?.revision??0,existingId:previous?.id??'',replace:false,selected:false};
+ return {file,record:r,errors:[...new Set(errors)],warnings,existingRevision:previous?.revision??0,existingId:previous?.id??'',selected:false};
+}
+export function transferImportRows(previews:readonly TransferPreview[],confirmed:boolean){
+ if(!confirmed)throw Error('Sahkan keseluruhan penilaian dipilih sebelum menyimpan.');
+ const selected=previews.filter(p=>p.selected),seen=new Set<string>();
+ if(!selected.length||selected.length>50)throw Error('Pilih antara 1 hingga 50 penilaian untuk import.');
+ return selected.map(p=>{
+  if(p.errors.length)throw Error('Selesaikan ralat bagi penilaian yang dipilih sebelum menyimpan.');
+  const key=p.record.teacherId+':'+p.record.stage;
+  if(seen.has(key))throw Error('Guru dan sesi yang sama dipilih lebih daripada sekali.');seen.add(key);
+  // The single batch approval covers only selected, valid rows. The API still
+  // checks each draft's revision and refuses submitted/verified assessments.
+  return {...p.record,scores:[...p.record.scores],revision:p.existingRevision,replace:!!p.existingId};
+ });
 }
 const quote=(v:unknown)=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,s=>"'"+s).replaceAll('"','""')+'"';
 export function scoresCsv(records:TransferRecord[],helper=false){const headers=helper?['sub_aspek','item','skor']:['kod_sekolah','teacher_id','nama_guru','tahun','sesi','kategori','sub_aspek','item','skor','tarikh','mata_pelajaran','kelas'];return '\uFEFF'+[headers,...records.flatMap(r=>TRANSFER_ITEMS.map((x,i)=>helper?[x.code,x.item,r.scores[i]??'']:[r.schoolCode,r.teacherId,r.teacherName,r.year,r.stage,r.type,x.code,x.item,r.scores[i]??'',r.date,r.subject,r.classroom]))].map(row=>row.map(quote).join(',')).join('\r\n');}
