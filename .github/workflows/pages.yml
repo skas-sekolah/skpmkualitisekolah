@@ -54,6 +54,7 @@ jobs:
       - run: node scripts/test-login-overview.mjs
       - run: node scripts/test-request-browser-compat.mjs
       - run: node scripts/test-login-startup-performance.mjs
+      - run: node scripts/test-read-pressure.mjs
       - run: node scripts/test-member-rate-policy.mjs
       - run: node scripts/test-deploy-pages-rest.mjs
       - run: node scripts/test-school-attestation.mjs
