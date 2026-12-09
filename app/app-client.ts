@@ -4,6 +4,32 @@ import type {Assessment} from './scoring';
 import {cleanStrengthData,validAspect,validYear,type StrengthBundle,type PendingStrength} from '../migration/backend/strength-model';
 import {cleanManagementData,validManagementUnit,validYear as validManagementYear,type ManagementBundle,type PendingManagement} from '../migration/backend/management-model';
 import {readVault,writeVault,decryptSnapshot,encryptSnapshot,deriveVaultKey,vaultMeta,type VaultRecord} from './offline-vault';
+import type {DriveSettings} from '../migration/backend/resources-model';
+// Share identical reads within one account without sharing mutable response objects.
+// Failures are never cached; invalidation also fences out older requests.
+class SharedRead {
+ private generation=0;
+ private pending=new Map<string,Promise<unknown>>();
+ private cache=new Map<string,{until:number;value:unknown}>();
+ constructor(private ttl=0,private clock=()=>Date.now()){}
+ clear(){this.generation++;this.pending.clear();this.cache.clear();}
+ async read<T>(key:string,load:()=>Promise<T>):Promise<T>{
+  const saved=this.cache.get(key);
+  if(saved&&saved.until>this.clock())return structuredClone(saved.value) as T;
+  this.cache.delete(key);
+  let work=this.pending.get(key) as Promise<T>|undefined;
+  if(!work){
+   const generation=this.generation;
+   work=Promise.resolve().then(load).then(value=>{
+    if(this.ttl>0&&generation===this.generation)this.cache.set(key,{until:this.clock()+this.ttl,value:structuredClone(value)});
+    return value;
+   }).finally(()=>{if(this.pending.get(key)===work)this.pending.delete(key);});
+   this.pending.set(key,work);
+  }
+  return structuredClone(await work);
+ }
+}
+
 export const canAccessStandard4=(session:AppSession)=>!!(session.isAdmin||session.isSuperAdmin||session.isSchoolLeader||session.isPGB);
 const visibleStandard4=(data:AppData,session:AppSession):AppData=>canAccessStandard4(session)?structuredClone(data):{...structuredClone(data),teachers:[],assessments:[],pdpc:undefined,rosterInfo:null};
 export class RequestError extends Error{constructor(message:string,public status:number,public data:Record<string,unknown>={}){super(message);}}
@@ -22,6 +48,8 @@ export async function requestJSON<T>(path:string,body?:unknown,expected?:string,
  const d=await r.json() as T&{error?:string};if(!r.ok)throw new RequestError(d.error||'Permintaan gagal.',r.status,d as Record<string,unknown>);return d;}
 export type EngineState={offline:boolean;enabled:boolean;pending:PendingDraft[];savedAt:string|null;syncing:boolean;message:string;storageError:boolean};
 export class OfflineEngine{
+ private dataReads=new SharedRead();
+ private evidenceReads=new SharedRead(30000);
  snapshot:OfflineSnapshot|null=null;key:CryptoKey|null=null;meta:Pick<VaultRecord,'id'|'schoolCode'|'username'|'salt'>|null=null;
  syncing:Promise<void>|null=null;storageChain:Promise<unknown>=Promise.resolve();message='';storageError=false;
  strengthSyncing:Promise<void>|null=null;
@@ -32,13 +60,14 @@ export class OfflineEngine{
  subscribe=(f:()=>void)=>{this.listeners.add(f);return ()=>{this.listeners.delete(f);};};
  emit(){for(const f of this.listeners)f();}
  state():EngineState{return {offline:!this.connected(),enabled:!!this.key,pending:canAccessStandard4(this.session)?this.snapshot?.pending??[]:[],savedAt:this.snapshot?.savedAt??null,syncing:!!this.syncing,message:this.message,storageError:this.storageError};}
- changed(){this.emit();if(typeof window!=='undefined')window.dispatchEvent(new Event('s4-data-changed'));}
+ changed(){this.dataReads.clear();this.emit();if(typeof window!=='undefined')window.dispatchEvent(new Event('s4-data-changed'));}
  async persist(){if(!this.snapshot||!this.key||!this.meta)return;const copy=structuredClone(this.snapshot),key=this.key,meta=this.meta;this.storageChain=this.storageChain.catch(()=>undefined).then(async()=>{await this.persistVault(await encryptSnapshot(copy,key,meta));});try{await this.storageChain;this.storageError=false;}catch(e){this.storageError=true;this.message=(e as Error).message;this.emit();throw e;}}
  async enable(pw:string){if(this.session.legacyOwner)throw Error('Sediakan ID Admin sebelum mengaktifkan offline.');if(pw.length<10)throw Error('Gunakan kata laluan offline sekurang-kurangnya 10 aksara.');const existing=await readVault(this.session.memberId);if(existing){const opened=await decryptSnapshot(existing,pw);this.key=opened.key;this.meta=existing;const pending=opened.snapshot.pending;if(!this.snapshot)this.snapshot=opened.snapshot;else{this.snapshot.pending=pending;this.snapshot.strengthPending=opened.snapshot.strengthPending??[];this.snapshot.strengthCache={...opened.snapshot.strengthCache,...this.snapshot.strengthCache};this.snapshot.managementPending=opened.snapshot.managementPending??[];this.snapshot.managementCache={...opened.snapshot.managementCache,...this.snapshot.managementCache};this.snapshot.achievementPending=opened.snapshot.achievementPending??[];this.snapshot.achievementCache={...opened.snapshot.achievementCache,...this.snapshot.achievementCache};this.mergePending();}}else{this.meta=vaultMeta(this.session);this.key=await deriveVaultKey(pw,this.meta.salt);}
  if(!this.snapshot)await this.load();this.snapshot!.offlineUntil=new Date(Date.now()+604800000).toISOString();await this.persist();this.message='Draf offline diaktifkan untuk peranti ini.';this.emit();}
  async unlock(record:VaultRecord,pw:string){const opened=await decryptSnapshot(record,pw);if(opened.snapshot.offlineUntil<=new Date().toISOString())throw Error('Tempoh offline tamat. Log masuk secara online untuk memperbaharuinya.');if(opened.snapshot.data.session.memberId!==this.session.memberId)throw Error('Akaun peranti tidak sepadan.');this.snapshot=opened.snapshot;this.key=opened.key;this.meta=record;this.emit();}
  mergePending(){if(!this.snapshot)return;for(const p of this.snapshot.pending){const index=this.snapshot.data.assessments.findIndex(a=>a.id===p.assessment.id);const value={...p.assessment,localPending:true};if(index<0)this.snapshot.data.assessments.push(value);else this.snapshot.data.assessments[index]=value;}}
- async load():Promise<AppData>{if(!this.connected()){if(!this.snapshot||!this.key)throw Error('Log masuk online dan aktifkan mod offline pada peranti ini dahulu.');if(this.snapshot.offlineUntil<=new Date().toISOString())throw Error('Tempoh offline tamat. Sambungkan internet dan log masuk semula.');return visibleStandard4(this.snapshot.data,this.session);}
+ async load():Promise<AppData>{return this.dataReads.read('school',()=>this.loadFresh());}
+ private async loadFresh():Promise<AppData>{if(!this.connected()){if(!this.snapshot||!this.key)throw Error('Log masuk online dan aktifkan mod offline pada peranti ini dahulu.');if(this.snapshot.offlineUntil<=new Date().toISOString())throw Error('Tempoh offline tamat. Sambungkan internet dan log masuk semula.');return visibleStandard4(this.snapshot.data,this.session);}
  let data:AppData;try{data=await this.transport<AppData>('/api/data',undefined,this.session.memberId);}catch(e){if(e instanceof RequestError&&e.status===0&&this.key&&this.snapshot){this.message='Pelayan belum dapat dihubungi. Menggunakan salinan pada peranti.';this.emit();return visibleStandard4(this.snapshot.data,this.session);}throw e;}
  if(data.session.memberId!==this.session.memberId||data.session.schoolId!==this.session.schoolId)throw Error('Akaun berubah. Log masuk semula.');this.session=data.session;
  const pending=this.snapshot?.pending??[];this.snapshot={achievementCache:this.snapshot?.achievementCache,achievementPending:this.snapshot?.achievementPending,managementCache:this.snapshot?.managementCache,managementPending:this.snapshot?.managementPending,strengthCache:this.snapshot?.strengthCache,strengthPending:this.snapshot?.strengthPending,data,pending,savedAt:new Date().toISOString(),offlineUntil:new Date(Date.now()+604800000).toISOString()};
@@ -139,7 +168,21 @@ export class OfflineEngine{
  for(const id of canAccessStandard4(identity.session)?[...new Set(this.snapshot.pending.map(p=>p.assessment.id))]:[]){let turns=0;while(turns++<10){const entry=this.snapshot.pending.find(p=>p.assessment.id===id);if(!entry||entry.error)break;const sent=structuredClone(entry.assessment);try{const d=await this.transport<{assessment:Assessment}>('/api/data',{action:'save',assessment:{...sent,status:'draft'}},this.session.memberId);const current=this.snapshot.pending.find(p=>p.assessment.id===id);if(current?.assessment.mutationId===sent.mutationId){this.snapshot.pending=this.snapshot.pending.filter(p=>p!==current);this.apply(d.assessment);}else if(current){current.assessment.revision=d.assessment.revision;this.apply(current.assessment);}this.snapshot.savedAt=new Date().toISOString();await this.persist();this.changed();}catch(e){const current=this.snapshot.pending.find(p=>p.assessment.id===id);if(e instanceof RequestError&&e.status!==0&&current){current.error=e.message;current.server=(e.data.assessment as Assessment|null)??null;await this.persist();}this.message=(e as Error).message;this.emit();break;}}}
  await this.syncStrength();await this.syncManagement();await this.syncAchievement();if(!this.snapshot.pending.length&&!this.strengthPending().length&&!this.managementPending().length&&!this.achievementPending().length)this.message='Semua draf telah diselaraskan.';await this.load();this.changed();}
  async resolve(id:string,useDevice:boolean){const p=this.snapshot?.pending.find(p=>p.assessment.id===id);if(!p||!this.snapshot)return;if(useDevice){if(!p.server||p.server.status==='submitted')throw Error('Rekod pelayan dikunci atau tidak tersedia. Hubungi Admin.');p.assessment={...p.assessment,revision:p.server.revision,mutationId:crypto.randomUUID()};delete p.error;delete p.server;this.apply(p.assessment);await this.persist();await this.sync();}else{this.snapshot.pending=this.snapshot.pending.filter(x=>x!==p);if(p.server)this.apply(p.server);else this.snapshot.data.assessments=this.snapshot.data.assessments.filter(x=>x.id!==id);await this.persist();await this.load();this.changed();}}
- lock(){this.key=null;this.meta=null;this.snapshot=null;this.listeners.clear();}
+ async resourcesCall<T>(body:Record<string,unknown>):Promise<T>{
+  if(!this.connected())throw Error('Tetapan, tugasan dan muat naik evidens memerlukan internet.');
+  const mutation=body.action!=='load';
+  if(mutation)this.evidenceReads.clear();
+  try{return await this.transport<T>('/api/resources',body,this.session.memberId);}
+  finally{if(mutation)this.evidenceReads.clear();}
+ }
+ async evidenceSettings(year:number):Promise<DriveSettings>{
+  if(!this.connected())throw Error('Tetapan evidens memerlukan internet.');
+  return this.evidenceReads.read(String(year),async()=>{
+   const result=await this.resourcesCall<{settings:DriveSettings}>({action:'load',year});
+   return result.settings;
+  });
+ }
+ lock(){this.dataReads.clear();this.evidenceReads.clear();this.key=null;this.meta=null;this.snapshot=null;this.listeners.clear();}
 }
 let controller:OfflineEngine|null=null;
 export function configureClient(engine:OfflineEngine|null){controller=engine;}
@@ -165,6 +208,7 @@ export async function discardAchievementDraft(year:number,aspect:string){if(!con
 export async function syncAchievementDrafts(){if(!controller)throw Error('Sila log masuk dahulu.');await controller.sync();}
 export function subscribeAchievement(listener:()=>void){return controller?.subscribe(listener)??(()=>undefined);}
 
-export async function resourcesApi<T>(body:Record<string,unknown>):Promise<T>{if(!controller)throw Error('Sila log masuk dahulu.');if(!controller.connected())throw Error('Tetapan, tugasan dan muat naik evidens memerlukan internet.');return controller.transport<T>('/api/resources',body,controller.session.memberId);}
+export async function resourcesApi<T>(body:Record<string,unknown>):Promise<T>{if(!controller)throw Error('Sila log masuk dahulu.');return controller.resourcesCall<T>(body);}
+export async function evidenceSettings(year:number):Promise<DriveSettings>{if(!controller)throw Error('Sila log masuk dahulu.');return controller.evidenceSettings(year);}
 
 export function canOpenEvidenceRoot(){return !!(controller?.session.isAdmin||controller?.session.isSuperAdmin);}
